@@ -3958,9 +3958,9 @@ function vIslem(){
   if(MT.err)return head+`<div class="banner bad"><span>${esc(MT.err)}</span></div>`;
   if(MT.key!==mtKey())return head+'<div class="empty">Yükleniyor…</div>';
   const L=MT.rows,multi=!MT.area&&areas.length>1;
-  const card=(t,label)=>`<div class="kpi"><label>${label}</label><div class="v num">${TL(t.net)}</div><div class="s">Satış ${TL(t.SATIŞ)} · iptal ${TL(t.İPTAL)}</div></div>
-    <div class="kpi"><label>Tahsilat</label><div class="v num pos">${TL(t.TAHSİLAT)}</div><div class="s">Elle girilen tahsilatlar</div></div>
-    <div class="kpi"><label>Gider</label><div class="v num neg">${TL(t.GİDER)}</div><div class="s">Elle girilen giderler</div></div>
+  const card=(t,label)=>`<div class="kpi"><label>${label}</label><div class="v num">${TL(t.net)}</div><div class="s">Satış ${TL(t.SATIŞ)} − İptal ${TL(t.İPTAL)}</div></div>
+    <div class="kpi"><label>Tahsilat</label><div class="v num pos">${TL(t.TAHSİLAT)}</div><div class="s">Müşteriden alınan ödemeler</div></div>
+    <div class="kpi"><label>Gider</label><div class="v num neg">${TL(t.GİDER)}</div><div class="s">Mağaza giderleri</div></div>
     <div class="kpi"><label>Kart komisyonu</label><div class="v num neg">${TL(t.kom)}</div><div class="s">Kartla ${TL(t.kk)} · oranlar Fiyat & Komisyon'dan</div></div>`;
   const T=mtSums(L);
   const perArea=multi?areas.map(a=>{const t=mtSums(L.filter(r=>r.area_id===a.id));return`<tr><td>${esc(a.name)}</td><td class="r num">${TL(t.SATIŞ)}</td><td class="r num">${TL(t.İPTAL)}</td><td class="r num"><b>${TL(t.net)}</b></td><td class="r num">${TL(t.TAHSİLAT)}</td><td class="r num">${TL(t.GİDER)}</td><td class="r num">${TL(t.nakit)}</td><td class="r num">${TL(t.kom)}</td><td class="r num">${t.n}</td></tr>`}).join(""):"";
@@ -4002,7 +4002,7 @@ function mtForm(r){
       <div class="field"><label for="mt-date">Tarih</label><input id="mt-date" type="date" value="${r.date}" ${S.isAdmin?"":`${bdMin("gunluk_islem")?`min="${bdMin("gunluk_islem")}" `:""}max="${TODAY}"`}>${bdHint("gunluk_islem")}</div>
       <div class="field full"><label for="mt-cust">${kind==="GİDER"?"Açıklama (ne için)":MT_CASHONLY.has(kind)?"Açıklama":"Müşteri adı"}</label><input id="mt-cust" value="${esc(r.customer||"")}" placeholder="${kind==="GİDER"?"Kargo, temizlik, yemek…":kind==="KASA ÇIKIŞ"?"Bankaya yatırıldı, merkeze teslim…":kind==="KASA GİRİŞ"?"Bozuk para, merkezden gelen…":"Ad soyad"}"></div>
       ${kind==="GİDER"?`<div class="field full"><label for="mt-cat">Gider kategorisi</label><select id="mt-cat">${gdCats().map(c=>`<option ${c===(r.category||"Diğer Gider")?"selected":""}>${esc(c)}</option>`).join("")}</select><div class="hint">Bu gider otomatik olarak <b>Giderler</b> sekmesine de yazılır.</div></div>`:""}
-      <div class="field"><label for="mt-amt">Tutar (₺)</label><input id="mt-amt" inputmode="text" value="${r.amount!=null?String(r.amount).replace(".",","):""}" placeholder="0,00 (eksi için -)"></div>
+      <div class="field"><label for="mt-amt">Tutar (₺)</label><input id="mt-amt" inputmode="text" value="${r.amount!=null?String(r.amount).replace(".",","):""}" placeholder="${kind==="İPTAL"||kind==="SATIŞ"?"0,00":"0,00 (eksi için -)"}">${kind==="İPTAL"?'<div class="hint">İptal tutarı <b>artı</b> girilir; satıştan otomatik düşülür. Yanlış girdiğiniz bir kaydı düzeltmek için ters kayıt girmeyin, o kaydı açıp <b>Düzenle</b> veya <b>Sil</b>.</div>':""}</div>
       <div class="field" ${MT_CASHONLY.has(kind)?"hidden":""}><label for="mt-pay">Ödeme</label><select id="mt-pay">${(MT_CASHONLY.has(kind)?["Nakit"]:MT_PAY).map(x=>`<option ${x===r.pay?"selected":""}>${x}</option>`).join("")}</select></div>
       <div class="field" data-kk ${mtIsCard(r.pay)?"":"hidden"}><label for="mt-card">Kart</label><select id="mt-card"><option value="">Kart seçin</option>${mtBanks().map(c=>`<option ${c===r.card?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
       <div class="field" data-kk ${mtIsCard(r.pay)?"":"hidden"}><label for="mt-inst">Taksit</label><select id="mt-inst"></select></div>
@@ -4027,7 +4027,8 @@ function mtForm(r){
     $("#mtKind").querySelectorAll("button").forEach(b=>b.onclick=()=>{kind=b.dataset.k;draw()});
     const save=async again=>{
       const amt=parseAmt($("#mt-amt").value),cust=$("#mt-cust").value.trim(),note=$("#mt-note").value.trim();
-      if(!isFinite(amt)||amt===0)return toast("Tutarı girin (eksi tutar için başına - koyun).");
+      if(!isFinite(amt)||amt===0)return toast("Tutarı girin.");
+      if(amt<0&&(kind==="İPTAL"||kind==="SATIŞ"))return toast(kind==="İPTAL"?"İptal tutarı artı girilir (eksi işareti koymayın); satıştan otomatik düşülür. Yanlış bir kaydı geri almak için o kaydı Düzenle veya Sil.":"Satış tutarı eksi olamaz. İptal için türü \"İptal\" seçip tutarı artı girin; yanlış bir kaydı geri almak için o kaydı Düzenle veya Sil.");
       if(kind==="GİDER"&&!cust)return toast("Giderin ne için olduğunu yazın.");
       if(MT_CASHONLY.has(kind)&&!cust)return toast("Kasa hareketi için açıklama yazın.");
       if(kind==="İPTAL"&&!note)return toast("İptal için sebep (not) yazın.");
