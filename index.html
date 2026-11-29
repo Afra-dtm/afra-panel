@@ -173,6 +173,14 @@ main{display:flex;flex-direction:column;gap:20px;padding-top:20px}
 @media (max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi:nth-child(3){border-left:0}.kpi:nth-child(n+3){border-top:1px solid var(--line-2)}}
 
 .grid2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
+.sp-rep{min-width:0;table-layout:auto;font-size:13px}
+.sp-rep th,.sp-rep td{padding:8px 7px;white-space:nowrap}
+.sp-rep th{white-space:normal;vertical-align:bottom;line-height:1.25;font-size:10.5px;letter-spacing:.04em}
+.sp-rep sup{font-size:9px;color:var(--accent);margin-left:2px;font-weight:700}
+.sp-rep td small{display:block;font-size:10.5px;color:var(--ink-3);line-height:1.2}
+.sp-def{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px 18px;font-size:12px;color:var(--ink-2);line-height:1.45}
+.sp-def b{display:block;color:var(--ink);font-size:12px}
+.sp-def sup{color:var(--accent);font-weight:700}
 .grid2.eq{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
 @media (max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
@@ -1258,7 +1266,11 @@ function spCompute(L,period,store){
     if(st==="KURUMSAL"){kurumsal.ciro+=l.amount;if(!l.iptal)kurSep.add(normTR(l.customer)+"|"+d);continue}
     if(store&&st!==store)continue;
     const cust=normTR(l.customer);const bk=(cust||"#"+(l.madde_kodu||l.urun||""))+"|"+d;
-    let b=B.get(bk);if(!b){b={cust,customer:l.customer||"—",date:d,store:st,items:new Map(),tl:0};B.set(bk,b)}
+    let b=B.get(bk);if(!b){b={cust,customer:l.customer||"—",date:d,store:st,items:new Map(),tl:0,kom:0,kart:0,kartInst:0};B.set(bk,b)}
+    /* kart komisyonu: satırın ödemelerinden (kart × taksit POS oranı); iptal satırı eksi olarak düşer */
+    {const pays=l.pays||[],pt=pays.reduce((s,p)=>s+(+p.amount||0),0),kk=pays.filter(p=>p.pay==="KK"),kt=kk.reduce((s,p)=>s+(+p.amount||0),0);
+     const kart=pt?l.amount*kt/pt:0,inst=kt?kk.reduce((s,p)=>s+(+p.amount||0)*(+p.installments||1),0)/kt:0;
+     b.kom+=(+l.commission||0);b.kart+=kart;b.kartInst+=kart*inst}
     if(!l.iptal&&b.store!==st&&!b.items.size)b.store=st;
     b.tl+=l.amount;
     const ik=(l.madde_kodu||l.urun||"?");let it=b.items.get(ik);
@@ -1279,7 +1291,7 @@ function spCompute(L,period,store){
     const x={customer:b.customer,cust:b.cust,date:b.date,store:b.store,rep:rep?rep[0]:"—",tl:items.reduce((s,i)=>s+i.amount,0),
       n:Math.round(prod.reduce((s,i)=>s+i.qty,0)),grps:[...new Set(prod.map(i=>i.grp))].sort((a,c)=>a.localeCompare(c,"tr")),
       egQty:eg.reduce((s,i)=>s+i.qty,0),egTl:eg.reduce((s,i)=>s+i.amount,0),
-      beyazQty:prod.filter(i=>SP_BEYAZ.has(i.grp)).reduce((s,i)=>s+i.qty,0),urunler:prod.map(i=>i.urun).join(", ")};
+      beyazQty:prod.filter(i=>SP_BEYAZ.has(i.grp)).reduce((s,i)=>s+i.qty,0),urunler:prod.map(i=>i.urun).join(", "),kom:b.kom,kart:b.kart,kartInst:b.kartInst};
     const ck=b.cust||"#"+b.date+x.tl;let c=egCust.get(ck);if(!c){c={elig:0,eg:0,store:null,rep:null};egCust.set(ck,c)}
     c.eg+=x.egQty;if(x.beyazQty){c.elig+=x.beyazQty;if(!c.rep){c.rep=x.rep;c.store=x.store}}
     if(x.n>0)baskets.push(x);
@@ -1291,7 +1303,8 @@ function spCompute(L,period,store){
     const be=A.filter(b=>b.grps.some(g=>SP_BEYAZ.has(g)));
     return{sepet:A.length,ciro:tl,ort:A.length?tl/A.length:null,med,adet:A.length?n/A.length:null,
       tek:spPct(A.filter(b=>b.n===1).length,A.length),cokUrun:spPct(A.filter(b=>b.n>=2).length,A.length),cokGrup:spPct(A.filter(b=>b.grps.length>=2).length,A.length),
-      beyaz:be.length,kea:spPct(be.filter(b=>b.grps.includes(SP_KEA)).length,be.length),ikinci:spPct(be.filter(b=>b.grps.filter(g=>SP_BEYAZ.has(g)).length>=2).length,be.length)}};
+      beyaz:be.length,kea:spPct(be.filter(b=>b.grps.includes(SP_KEA)).length,be.length),ikinci:spPct(be.filter(b=>b.grps.filter(g=>SP_BEYAZ.has(g)).length>=2).length,be.length),
+      ...(k=>({kom:k.kom,kart:k.kart,kartPay:spPct(k.kart,tl),komCiro:spPct(k.kom,tl),komKart:spPct(k.kom,k.kart),taksit:k.kart>0.5?k.ki/k.kart:null}))({kom:sum(A,b=>b.kom),kart:sum(A,b=>b.kart),ki:sum(A,b=>b.kartInst)})}};
   const egStats=f=>{const C=[...egCust.values()].filter(c=>c.elig>0&&f(c));
     return{musteri:C.length,egMusteri:C.filter(c=>c.eg>0).length,oran:spPct(C.filter(c=>c.eg>0).length,C.length),
       urunOran:spPct(sum(C,c=>Math.min(c.eg,c.elig)),sum(C,c=>c.elig))}};
@@ -1326,6 +1339,27 @@ function spBars(D,lab){
     <span class="num" style="font-size:12px;text-align:right;line-height:1.35">${spP(d.pay)}<br><span style="color:var(--xfer)">${spP(d.ciroPay)}</span></span></div>`).join("")}</div>`;
 }
 
+/* Temsilci tablosu sütunları: [anahtar, başlık, açıklama] — başlık + açıklama sayfada tablonun altında da yazılı */
+const SP_REP_COLS=[
+  ["k","Temsilci","Satışı yapan temsilci. Sepet, içindeki ürünlerin tutarca çoğunu satan temsilciye yazılır."],
+  ["sepet","Sepet","Kaç müşteriye satış yapıldığı. Aynı müşterinin aynı gün aldığı her şey tek sepettir (birden fazla sipariş olsa da)."],
+  ["ciro","Ciro","Bu sepetlerin toplam satış tutarı; iptaller düşülmüş, ek garanti dahil. Kurumsal Satış hariç."],
+  ["ort","Ort.<br>sepet","Müşteri başına ortalama satış: ciro ÷ sepet sayısı. Yüksekse temsilci müşteriye daha pahalı/çok ürün satıyor."],
+  ["adet","Ürün /<br>sepet","Müşteri başına ortalama ürün adedi. Ek garanti, hediye ve 1 TL'lik satırlar (klima iç ünitesi vb.) sayılmaz."],
+  ["cokGrup","Çapraz<br>satış","Sepetlerin yüzde kaçında farklı ürün grubundan (kota grubu) en az iki ürün var. Ör. buzdolabı + bulaşık makinesi sayılır; iki buzdolabı sayılmaz."],
+  ["eg","Ek garanti<br>alan","Beyaz eşya (çamaşır, kurutma, bulaşık, buzdolabı, dondurucu, fırın, pişirici) alan müşterilerin yüzde kaçı ay içinde ek garanti de aldı. Altta: alan / uygun müşteri. 5'ten az uygun müşteride oran yazılmaz."],
+  ["kea","Beyaz eşyaya<br>KEA","Beyaz eşya içeren sepetlerin yüzde kaçında küçük ev aleti de var. Altta: beyaz eşya sepeti sayısı. Kampanyayla düşük fiyata verilen KEA'lar da dahil."],
+  ["kartPay","Kartlı<br>satış","Cironun yüzde kaçı kredi kartıyla (Ödero dahil) ödendi. Nakit, havale, VAD ve senetle ödenenler kart değildir."],
+  ["taksit","Ort.<br>taksit","Kartlı satışlarda ortalama taksit sayısı (tutara göre ağırlıklı). Taksit arttıkça POS komisyonu artar."],
+  ["kom","Kart<br>komisyonu","Bu satışlar için bankaya ödenen POS komisyonu (TL): kart × taksit oranı, Ayarlar → Fiyat & Komisyon'daki oranlarla."],
+  ["komCiro","Komisyon /<br>ciro","Kart komisyonunun cironun yüzde kaçı olduğu: temsilcinin satışlarının bize ödeme maliyeti. Altta: yalnızca kartlı satışlarda komisyon oranı."]];
+const spTL0=v=>v==null?"—":fmt0.format(v)+" ₺";
+function spRepRow(r,name){
+  const sm=t=>`<small>${t}</small>`;
+  const eg=r.eg.musteri>=5?spP(r.eg.oran)+sm(`${r.eg.egMusteri}/${r.eg.musteri}`):`<span class="muted">—</span>`+sm(r.eg.musteri?`${r.eg.egMusteri}/${r.eg.musteri}`:"");
+  const kea=r.beyaz>=5?spP(r.kea)+sm(r.beyaz):`<span class="muted">—</span>`;
+  return`<tr><td>${name}</td><td class="r num">${fmt0.format(r.sepet)}</td><td class="r num">${spTL0(r.ciro)}</td><td class="r num">${spTL0(r.ort)}</td><td class="r num">${spD2(r.adet)}</td><td class="r num">${spP(r.cokGrup)}</td><td class="r num">${eg}</td><td class="r num">${kea}</td><td class="r num">${spP(r.kartPay)}</td><td class="r num">${r.taksit==null?"—":r.taksit.toLocaleString("tr-TR",{maximumFractionDigits:1})}</td><td class="r num">${spTL0(r.kom)}</td><td class="r num"><b>${spP(r.komCiro)}</b>${r.komKart==null?"":sm("kartta "+spP(r.komKart))}</td></tr>`;
+}
 function vSepet(){
   if(!SP.err&&!SP.loading&&(!SP.monthsLoaded||(SP.period&&SP.linesFor!==SP.period)||Date.now()-SP.at>60000))spLoad();
   const head=`<section class="panel"><div class="panel-h"><h2>Sepet &amp; Çapraz Satış${SP.period?" · "+ymLabel(SP.period):""}</h2>
@@ -1376,9 +1410,11 @@ function vSepet(){
   ${!SP.store?`<section class="panel"><div class="panel-h"><h2>Mağaza bazında</h2></div>
     <div class="tbl-wrap"><table><thead><tr><th>Mağaza</th><th class="r">Sepet</th><th class="r">Ciro</th><th class="r">Ort. sepet</th><th class="r">Medyan</th><th class="r">Ürün / sepet</th><th class="r">Çapraz satış</th><th class="r">Ek garanti alan</th><th class="r">Beyaz eşyaya KEA</th></tr></thead>
     <tbody>${R.stores.map(r=>`<tr><td>${esc(r.k)}</td><td class="r num">${fmt0.format(r.sepet)}</td><td class="r num">${TL(r.ciro)}</td><td class="r num">${TL(r.ort)}</td><td class="r num">${TL(r.med)}</td><td class="r num">${spD2(r.adet)}</td><td class="r num">${spP(r.cokGrup)}</td><td class="r num">${egCell(r.eg)}</td><td class="r num">${keaCell(r)}</td></tr>`).join("")}</tbody></table></div></section>`:""}
-  <section class="panel"><div class="panel-h"><div><h2>Temsilci bazında</h2><div class="hint">En az 5 sepeti olan temsilciler${R.repsAz?` (${R.repsAz} temsilci daha az sepetli, listede yok)`:""}. Ek garanti ve KEA oranı 5'ten az uygun müşteri / sepette gösterilmez. Parantez: alan / uygun müşteri ve beyaz eşya sepeti sayısı.</div></div></div>
-    <div class="tbl-wrap"><table><thead><tr><th>Temsilci</th><th class="r">Sepet</th><th class="r">Ciro</th><th class="r">Ort. sepet</th><th class="r">Ürün / sepet</th><th class="r">Çapraz satış</th><th class="r">Ek garanti alan</th><th class="r">Beyaz eşyaya KEA</th></tr></thead>
-    <tbody>${R.reps.map(r=>`<tr><td>${esc(r.k)}</td><td class="r num">${fmt0.format(r.sepet)}</td><td class="r num">${TL(r.ciro)}</td><td class="r num">${TL(r.ort)}</td><td class="r num">${spD2(r.adet)}</td><td class="r num">${spP(r.cokGrup)}</td><td class="r num">${egCell(r.eg)}</td><td class="r num">${keaCell(r)}</td></tr>`).join("")||'<tr><td colspan="8" class="muted">5 ve üzeri sepeti olan temsilci yok.</td></tr>'}</tbody></table></div></section>
+  <section class="panel" id="spTemsilci"><div class="panel-h"><div><h2>Temsilci bazında</h2><div class="hint">En az 5 sepeti olan temsilciler${R.repsAz?` (${R.repsAz} temsilci daha az sepetli, listede yok)`:""}. Her sütunun ne anlama geldiği tablonun altında.</div></div></div>
+    <div class="tbl-wrap"><table class="sp-rep"><thead><tr>${SP_REP_COLS.map((c,i)=>`<th class="${i?"r":""}" title="${esc(c[2])}">${c[1]}<sup>${i+1}</sup></th>`).join("")}</tr></thead>
+    <tbody>${R.reps.map(r=>spRepRow(r,esc(r.k))).join("")||`<tr><td colspan="${SP_REP_COLS.length}" class="muted">5 ve üzeri sepeti olan temsilci yok.</td></tr>`}</tbody>
+    ${R.reps.length?`<tfoot>${spRepRow({...R.T,eg:R.EG},"Tüm satışlar")}</tfoot>`:""}</table></div>
+    <div class="sp-def">${SP_REP_COLS.map((c,i)=>`<div><b><sup>${i+1}</sup> ${c[1].replace(/<br>/g," ")}</b><span>${c[2]}</span></div>`).join("")}</div></section>
   <section class="panel"><details><summary style="cursor:pointer;font-weight:600">Tanımlar ve varsayımlar</summary><ul class="hint" style="margin:10px 0 0;padding-left:18px">
     <li><b>Sepet:</b> aynı müşterinin aynı gün aldığı her şey (birden fazla sipariş olsa da). İptal, satışın yapıldığı güne ve sepete düşülür; sonraki aylarda girilen iptaller de dahil.</li>
     <li><b>Ürün sayılmayanlar:</b> birim fiyatı 1 TL ve altı satırlar (kampanya hediyesi, klima iç ünitesi) ve ek garanti satırları. Ciroya dahiller.</li>
@@ -1407,10 +1443,12 @@ function bindSepet(){
     add("Çapraz matris",[["Birlikte görülen sepet sayısı (köşegen: grubu içeren sepet)",...R.G],...R.G.map(a=>[a,...R.G.map(c=>R.pc(a,c))]),[],
       ["Satırdaki grubu içeren sepetlerde sütundaki grubun oranı %",...R.G],...R.G.map(a=>[a,...R.G.map(c=>a===c?null:r1(spPct(R.pc(a,c),R.gc.get(a))))])],[30,...R.G.map(()=>12)]);
     add("Ürün grubu",[["Ürün grubu","Sepet","Tek başına %","En çok yanında","Oran %","2.","Oran %","3.","Oran %"],...R.grup.map(r=>[r.g,r.sepet,r1(r.tek),...[0,1,2].flatMap(i=>r.yan[i]?[r.yan[i].g,r1(r.yan[i].oran)]:[null,null])])],[20,8,12,20,8,20,8,20,8]);
-    const row=r=>[r.k,r.sepet,r2(r.ciro),r2(r.ort),r2(r.med),r2(r.adet),r1(r.cokGrup),r1(r.eg.oran),r.eg.egMusteri,r.eg.musteri,r1(r.kea),r.beyaz];
-    const hdr=["Sepet","Ciro","Ort. sepet","Medyan","Ürün / sepet","Çapraz satış %","Ek garanti alan %","Ek garanti alan müşteri","Uygun müşteri","Beyaz eşyaya KEA %","Beyaz eşya sepeti"];
-    if(!SP.store)add("Mağaza",[["Mağaza",...hdr],...R.stores.map(row)],[14,8,16,14,14,10,12,14,12,12,14,12]);
-    add("Temsilci",[["Temsilci",...hdr],...R.reps.map(row)],[22,8,16,14,14,10,12,14,12,12,14,12]);
+    const row=r=>[r.k,r.sepet,r2(r.ciro),r2(r.ort),r2(r.med),r2(r.adet),r1(r.cokGrup),r1(r.eg.oran),r.eg.egMusteri,r.eg.musteri,r1(r.kea),r.beyaz,r1(r.kartPay),r1(r.taksit),r2(r.kom),r2(r.komCiro),r2(r.komKart)];
+    const hdr=["Sepet","Ciro","Ort. sepet","Medyan","Ürün / sepet","Çapraz satış %","Ek garanti alan %","Ek garanti alan müşteri","Uygun müşteri","Beyaz eşyaya KEA %","Beyaz eşya sepeti","Kartlı satış %","Ort. taksit","Kart komisyonu","Komisyon / ciro %","Komisyon / kartlı satış %"];
+    const W=[14,8,16,14,14,10,12,14,12,12,14,12,12,10,14,14,16];
+    if(!SP.store)add("Mağaza",[["Mağaza",...hdr],...R.stores.map(row)],W);
+    add("Temsilci",[["Temsilci",...hdr],...R.reps.map(row),row({...T,k:"Tüm satışlar",eg:R.EG})],[22,...W.slice(1)]);
+    add("Sütun açıklamaları",[["Sütun","Açıklama"],...SP_REP_COLS.map(c=>[c[1].replace(/<br>/g," "),c[2]])],[20,120]);
     add("Sepetler",[["Tarih","Müşteri","Mağaza","Temsilci","Tutar","Ürün adedi","Ürün grupları","Ek garanti adet","Ürünler"],
       ...R.P.slice().sort((a,b)=>a.date.localeCompare(b.date)||b.tl-a.tl).map(b=>[dt(b.date),b.customer,b.store,b.rep,r2(b.tl),b.n,b.grps.join(", "),b.egQty||null,b.urunler])],[11,30,12,20,14,10,40,10,60]);
     XLSX.writeFile(wb,`Sepet_Capraz_Satis_${SP.period}${SP.store?"_"+SP.store:""}.xlsx`);
