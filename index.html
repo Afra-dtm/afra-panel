@@ -2126,7 +2126,7 @@ function akParseSales(rows,h){
     const date=saDate(g(r,"Sipariş Tarihi"))||saDate(g(r,"İşlem Tarihi"));if(!date){skip.bad++;continue}
     const kota=akStr(g(r,"Kota Grubu.Grup adı"));
     const cancelled=normTR(g(r,"Satır durumu")).includes("İPTAL");
-    lines.push({cancelled,cancelDate:cancelled?(saDate(g(r,"İptal tarihi"))||saDate(g(r,"İşlem Tarihi"))||date):null,recid:akStr(g(r,"SalesLine RecId"))||order+"|"+code+"|"+i,order,date,customer:akStr(g(r,"Müşteri Adı")),code,
+    lines.push({cancelled,cancelDate:cancelled?(saDate(g(r,"İşlem Tarihi"))||saDate(g(r,"İptal tarihi"))||date):null,recid:akStr(g(r,"SalesLine RecId"))||order+"|"+code+"|"+i,order,date,customer:akStr(g(r,"Müşteri Adı")),code,
       name:akStr(g(r,"Ürün Kısa Kodu"))||code,kota:kota?normTR(kota):null,qty:q>0?q:1,amount:r2(amt),
       rep:akStr(g(r,"Satışı yapanın adı")),store:akStr(g(r,"Mağaza")),note:akStr(g(r,"Fatura Notu")),
       birim:h.ix[normTR("Birim fiyat")]!=null?saNum(g(r,"Birim fiyat")):null,iskonto:h.ix[normTR("İskonto")]!=null?saNum(g(r,"İskonto")):null});
@@ -2204,8 +2204,9 @@ function akOpen(){KS.cur=null;
 async function akPlan(){
   await gkEnsureBase();if(GK.err)throw new Error(GK.err);
   // satış satırları: 1-5 TL'lik yardımcı satırları (klima iç ünite vb.) ana satıra kat
-  const kurumsal=akAreaId("KURUMSAL");
-  const all=AK.sales.lines.map(l=>{const toplu=/TOPLU PROJE/.test(normTR(l.rep));return{...l,toplu,area:toplu&&kurumsal?kurumsal:akAreaId(l.store)}});
+  // mağaza: satış AX'te hangi mağazaya girildiyse o; Mağaza boşsa siparişin ödemesinin yapıldığı mağaza (toplu proje satışları dahil)
+  const payArea={};(AK.pays||[]).forEach(p=>{if(!payArea[p.order]){const a=akAreaId(p.store,p.storeNo);if(a)payArea[p.order]=a}});
+  const all=AK.sales.lines.map(l=>({...l,area:akAreaId(l.store)||payArea[l.order]||null}));
   const lines=all.filter(l=>!l.cancelled),C=all.filter(l=>l.cancelled);
   const byOrder={};lines.forEach(l=>(byOrder[l.order]=byOrder[l.order]||[]).push(l));
   Object.values(byOrder).forEach(ls=>{const big=ls.reduce((a,b)=>b.amount>a.amount?b:a);
