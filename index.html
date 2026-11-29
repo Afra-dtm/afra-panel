@@ -3983,7 +3983,7 @@ function vIslem(){
       return`<section class="panel"><div class="panel-h"><h2>${esc(a.name)} · günlük kasa</h2></div><div class="tbl-wrap"><table style="min-width:520px"><thead><tr><th>Gün</th><th class="r">Devir</th><th class="r">Nakit giriş</th><th class="r">Nakit çıkış</th><th class="r">Gün sonu kasa</th></tr></thead><tbody>${tr}</tbody></table></div></section>`}).join("")}
   return head+`<section class="panel"><div class="panel-h"><h2>Şube kasaları</h2><span class="meta">${MT.mode==="gun"?"gün sonu":"ay sonu"} · yalnızca nakit</span></div><div class="kpis kasa-kpis" style="margin:0">${kasaCards}</div>
     <div class="hint">Kasa = devir + nakit satış, tahsilat ve kasa girişleri − nakit iptal, gider ve kasa çıkışları. Bankaya yatırılan ya da teslim edilen nakit için “Kasa çıkışı” girin.</div></section>
-  <section class="kpis">${card(T,"Net satış")}</section>${daily}
+  <section class="kpis">${card(T,"Net satış")}</section>${mtPayPanel(L)}${daily}
   ${multi?`<section class="panel"><div class="panel-h"><h2>Mağaza bazında</h2></div><div class="tbl-wrap"><table style="min-width:760px"><thead><tr><th>Mağaza</th><th class="r">Satış</th><th class="r">İptal</th><th class="r">Net satış</th><th class="r">Tahsilat</th><th class="r">Gider</th><th class="r">Nakit net</th><th class="r">Kart kom.</th><th class="r">İşlem</th></tr></thead><tbody>${perArea}</tbody></table></div></section>`:""}
   <section class="panel"><div class="panel-h"><h2>İşlemler</h2><span class="meta">${L.length} kayıt</span></div>
     ${L.length?`<style>.mtx td,.mtx th{padding:6px 8px;white-space:nowrap}.mtx td.mt-cut{max-width:170px;overflow:hidden;text-overflow:ellipsis}.mtx td.mt-note{max-width:110px;font-size:12px;cursor:help}.mtx .chip{padding:1px 7px}</style>
@@ -3992,6 +3992,11 @@ function vIslem(){
     <div class="hint">Giren kişinin adı kayıt anında sistem tarafından yazılır ve değiştirilemez. Kullanıcılar yalnızca kendi girdikleri satırları, aynı gün içinde düzeltebilir veya silebilir; başkasının girdiği satırı düzeltemez. Yöneticiler tüm satırları her zaman düzeltebilir.</div>
   </section>`;
 }
+function mtPayPanel(L){const S0=L.filter(r=>r.kind==="SATIŞ"||r.kind==="İPTAL");if(!S0.length)return"";
+  const P={};MT_PAY.forEach(p=>P[p]={s:0,i:0});S0.forEach(r=>{const x=P[r.pay]||(P[r.pay]={s:0,i:0});if(r.kind==="SATIŞ")x.s+=r.amount;else x.i+=r.amount});
+  const main=["Nakit","Kredi Kartı","Açık Hesap","Senet"],keys=Object.keys(P).filter(p=>main.includes(p)||P[p].s||P[p].i);
+  let ts=0,ti=0;const cards=keys.map(p=>{const x=P[p];ts+=x.s;ti+=x.i;return`<div class="kpi"><label>${esc(p)}</label><div class="v num">${TL(x.s-x.i)}</div><div class="s">Satış ${TL(x.s)}${x.i?` − İptal ${TL(x.i)}`:""}</div></div>`}).join("");
+  return`<section class="panel"><div class="panel-h"><h2>Ödeme türüne göre satış</h2><span class="meta">net satış = satış − iptal · toplam ${TL(ts-ti)}</span></div><div class="kpis" style="margin:0">${cards}</div></section>`}
 function mtForm(r){
   const areas=mtAreas(),isNew=!r;r=r||{kind:"SATIŞ",area_id:MT.area||(areas[0]||{}).id,date:MT.mode==="gun"&&MT.date>=(bdMin("gunluk_islem")||"")?MT.date:TODAY,qty:1,pay:"Nakit"};
   let kind=r.kind;
