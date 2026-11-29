@@ -2084,7 +2084,7 @@ async function fkUpload(file){
     }catch(x){btn.disabled=false;btn.textContent="Tekrar dene";err.textContent=errMsg(x);err.hidden=false}};
 }
 /* === ARÇELİK AKTARIM (Dynamics satış + ödeme planı → Günlük Kasa) === */
-const AK={sales:null,pays:null,names:[]};
+const AK={sales:null,pays:null,names:[],lookback:null};
 const AK_BANK=[["GARANT","Bonus"],["YAPI","World"],["YKB","World"],["AKBANK","Axess"],["HALKBANK","Paraf"],["HALK BANK","Paraf"],["PARAF","Paraf"],["ZİRAAT","Ziraat"],["ZIRAAT","Ziraat"],["FİNANS","CardFinans"],["FINANS","CardFinans"],["QNB","CardFinans"],["İŞ BANK","Maximum"],["İŞBANK","Maximum"],["ISBANK","Maximum"],["ÖDERO","Ödero"],["ODERO","Ödero"]];
 const AK_STORE={"21134410":"PARSELLER","21134409":"GÜNEŞLİ"};
 const r2=n=>Math.round(n*100)/100, r4=n=>Math.round(n*10000)/10000;
@@ -2163,7 +2163,7 @@ async function akReadFile(file){
 /* Onaylı otomatik aktarım: zamanlanmış görev Dynamics'ten okuduğunu kasa_staging'e bırakır, yönetici burada inceleyip onaylar. */
 const KS={list:null,loading:false,cur:null};
 async function ksLoad(force){if(!S.isAdmin||KS.loading||(KS.list&&!force))return;KS.loading=true;
-  try{const{data}=await sb.from("kasa_staging").select("id,batch,run_label,date_from,date_to,src_rows,src_amount,note,status,created_at,sales_aoa,pays_aoa").eq("status","bekliyor").order("created_at");KS.list=data||[]}catch(e){KS.list=[]}
+  try{const{data}=await sb.from("kasa_staging").select("id,batch,run_label,date_from,date_to,src_rows,src_amount,note,status,created_at,sales_aoa,pays_aoa,lookback_aoa,lookback_meta").eq("status","bekliyor").order("created_at");KS.list=data||[]}catch(e){KS.list=[]}
   KS.loading=false;if(S.view==="gunluk"&&KS.list.length)render()}
 function ksBanner(){if(!S.isAdmin)return"";if(!KS.list){ksLoad();return""}if(!KS.list.length)return"";
   return KS.list.map(b=>`<div class="banner"><span><b>AX sisteminden onay bekleyen aktarım</b> · ${esc(b.run_label||b.batch)} · ${b.date_from?dTR(b.date_from):""}${b.date_to&&b.date_to!==b.date_from?" – "+dTR(b.date_to):""} · ${fmt0.format(Math.max(0,(b.sales_aoa||[]).length-1))} satış satırı, ${fmt0.format(Math.max(0,(b.pays_aoa||[]).length-1))} ödeme${b.src_amount!=null?` · AX toplamı ${TL(+b.src_amount)}`:""}${b.note?` · ${esc(b.note)}`:""}</span>
@@ -2173,11 +2173,24 @@ function ksOpen(id){const b=KS.list.find(x=>x.id===id);if(!b)return;
   const sa=b.sales_aoa||[],pa=b.pays_aoa||[];
   const hs=akHeader(sa,["Madde kodu","Satış siparişi","Toplam tutar"]);if(!hs){toast("Aktarımdaki satış verisi okunamadı.");return}
   AK.sales=akParseSales(sa,hs);const hp=pa.length?akHeader(pa,["Sipariş No","Ödenecek Tutar"]):null;AK.pays=hp?akParsePays(pa,hp):null;
-  AK.names=["Otomatik aktarım "+(b.run_label||b.batch)];KS.cur=b;akPreview()}
+  AK.names=["Otomatik aktarım "+(b.run_label||b.batch)];KS.cur=b;AK.lookback=akParseLookback(b);akPreview()}
+/* Geriye bakış: görev son 35 günün satırlarını (iptaller dahil) okur; panel kasadaki SATIŞ'ları bununla karşılaştırır. */
+function akParseLookback(b){
+  const la=b.lookback_aoa||[],lm=b.lookback_meta||{};if(la.length<2||!b.date_from)return null;
+  const h=akHeader(la,["SalesLine RecId","Satır durumu"]);if(!h)return null;
+  const g=(r,n)=>{const j=h.ix[normTR(n)];return j==null?null:r[j]};const recs=new Map();let n=0;
+  for(let i=h.hi+1;i<la.length;i++){const r=la[i];if(!r)continue;n++;const id=akStr(g(r,"SalesLine RecId"));if(!/^\d+$/.test(id))continue;
+    const c=normTR(g(r,"Satır durumu")).includes("İPTAL"),pv=recs.get(id);
+    recs.set(id,{cancelled:pv?pv.cancelled&&c:c,order:akStr(g(r,"Satış siparişi")),cancelDate:saDate(g(r,"İptal tarihi"))})}
+  const from=lm.from||iso(addDays(parse(b.date_from),-35));
+  // "AX'te yok" önerisi yalnızca görev okumayı eksiksiz doğruladıysa yapılır
+  const ok=lm.ok===true&&(lm.rows==null||+lm.rows===n);
+  return{recs,from,to:b.date_to||b.date_from,day:b.date_from,ok,rows:n,meta:lm};
+}
 async function ksDecide(id,status){const{error}=await sb.from("kasa_staging").update({status,decided_by:S.me.id,decided_at:new Date().toISOString()}).eq("id",id);if(error){toast(errMsg(error));return}
   KS.list=(KS.list||[]).filter(x=>x.id!==id);render()}
 function akOpen(){KS.cur=null;
-  AK.sales=null;AK.pays=null;AK.names=[];
+  AK.sales=null;AK.pays=null;AK.names=[];AK.lookback=null;
   const draw=()=>{
     sheet(`<h3>Arçelik'ten aktar</h3>
       <div class="hint">Dynamics'ten indirdiğiniz iki dosyayı seçin (ikisini birlikte seçebilirsiniz):<br>
@@ -2256,7 +2269,29 @@ async function akPlan(){
     l.state=l.done?"done":l.orig.length?"cancel":"skip";
     l.manual=l.state==="skip"&&ex.some(e=>!e.ext_ref&&e.kind==="SATIŞ"&&e.area_id===l.area&&e.date===l.date&&normTR(e.customer)===normTR(l.customer))}
   const minDate=S.isAdmin?"0000":iso(addDays(parse(TODAY),-1));
+  // GERİYE BAKIŞ (HASAN 29.11): kasada SATIŞ olarak duran ama AX'te sonradan iptal edilmiş ya da satırı silinmiş/taşınmış satışlar → görüldüğü güne (aktarım günü) tarihli İPTAL önerisi
   const why=(area,date)=>!area?"Mağaza bulunamadı":!akCanWrite(area)?"Bu mağazaya yetkiniz yok":!date?"Tarih okunamadı":date>TODAY?"İleri tarih":date<minDate?"Sadece bugün/dün girilebilir":null;
+  const LB=[];const lb=AK.lookback;let lbWarn="";
+  if(lb){
+    const inBatch=new Set(AK.sales.lines.map(l=>l.recid));
+    const sat=(await gkFetch("daily_entries",q=>q.eq("kind","SATIŞ").gte("date",lb.from).lte("date",lb.to).like("ext_ref","S:%"),"created_at")).map(r=>({...r,amount:+r.amount,qty:+r.qty}));
+    const ipt=await gkFetch("daily_entries",q=>q.eq("kind","İPTAL").gte("date",lb.from),"created_at");
+    const hasC=new Set(ipt.map(e=>e.cancel_of).filter(Boolean)),iRefs=new Set(ipt.filter(e=>e.ext_ref).map(e=>e.ext_ref.split("#")[0]));
+    const by={};
+    for(const e of sat){const m=/^S:(\d+)(#\d+)?$/.exec(e.ext_ref||"");if(!m)continue;const rid=m[1];
+      if(inBatch.has(rid)||iRefs.has("I:"+rid)||hasC.has(e.id))continue;
+      const a=lb.recs.get(rid);const w=a?(a.cancelled?"iptal":null):(lb.ok?"yok":null);if(!w)continue;
+      (by[rid]=by[rid]||{recid:rid,why:w,ax:a||null,orig:[]}).orig.push(e)}
+    const day=lb.day>TODAY?TODAY:lb.day;
+    for(const x of Object.values(by)){x.orig.sort((a,b)=>String(a.ext_ref).localeCompare(String(b.ext_ref)));const e0=x.orig[0];
+      const nm=/Sip\. ?(\d+)/.exec(e0.note||"");x.order=x.ax&&x.ax.order?String(x.ax.order).replace(/^1126-/,""):nm?nm[1]:"?";
+      x.saleDate=e0.date;x.area=e0.area_id;x.customer=e0.customer;x.amount=r2(x.orig.reduce((s,e)=>s+e.amount,0));x.date=day;
+      x.block=why(x.area,x.date);x.sel=!x.block;LB.push(x)}
+    LB.sort((a,b)=>a.saleDate<b.saleDate?-1:a.saleDate>b.saleDate?1:0);
+    const nYok=LB.filter(x=>x.why==="yok").length;
+    if(nYok>15){LB.forEach(x=>{if(x.why==="yok")x.sel=false});lbWarn=`AX'te bulunamayan ${nYok} satış var; bu kadar çok olması okuma sorunu olabilir. Hiçbiri işaretlenmedi, kontrol edip seçin.`}
+    if(!lb.ok)lbWarn=(lbWarn?lbWarn+" ":"")+"Geriye bakış okuması eksiksiz doğrulanmadı: yalnızca AX'te 'İptal edildi' görünenler önerildi, silinmiş/taşınmış satır kontrolü yapılmadı.";
+  }
   for(const l of L){l.done=refs.has("S:"+l.recid);l.block=l.done?null:why(l.area,l.date)}
   for(const t of T){t.done=refs.has(t.ref);t.block=t.done?null:why(t.p.area,t.p.date)}
   // liste fiyatı / ekstra indirim
@@ -2280,13 +2315,13 @@ async function akPlan(){
       const c=cs[0];if(!c){r.state="none";continue}used.add(c.key);r.match=c;r.state=c.src;
       r.block=why(c.src==="kasa"?c.e.area_id:c.l.area,r.date>TODAY?TODAY:r.date)}
   }
-  return{L,C,P,T,Rt,negLeft,skip:AK.sales.skip,manualWarn,noPays:!AK.pays};
+  return{L,C,P,T,Rt,LB,lbWarn,lb,negLeft,skip:AK.sales.skip,manualWarn,noPays:!AK.pays};
 }
 
 async function akPreview(){
   let plan;
   try{toast("Hazırlanıyor…");plan=await akPlan()}catch(x){toast(errMsg(x));return}
-  const{L,C,P,T,Rt,negLeft,skip,manualWarn,noPays}=plan;
+  const{L,C,P,T,Rt,LB,lbWarn,lb,negLeft,skip,manualWarn,noPays}=plan;
   const newC=C.filter(l=>l.state==="cancel"&&!l.block);
   const newR=(Rt||[]).filter(r=>(r.state==="kasa"||r.state==="batch")&&!r.block);
   const cards=[...new Set([...gkCards(),...AK_BANK.map(b=>b[1]),...P.map(p=>p.card).filter(Boolean)])];
@@ -2295,7 +2330,9 @@ async function akPreview(){
   const newL=L.filter(l=>!l.done&&!l.block),newT=T.filter(t=>!t.done&&!t.block);
   const liveP=new Set([...newL.flatMap(l=>l.segs.map(s=>s.p)).filter(Boolean),...newT.map(t=>t.p)]);
   const payP=P.filter(p=>(p.pay==="KK"||p.pay==null)&&liveP.has(p));
-  const nRows=newL.reduce((s,l)=>s+l.segs.length,0)+newT.length+newC.reduce((s,l)=>s+l.orig.length,0)+newR.length;
+  const nBase=newL.reduce((s,l)=>s+l.segs.length,0)+newT.length+newC.reduce((s,l)=>s+l.orig.length,0)+newR.length;
+  const lbSel=()=>LB.filter(x=>x.sel&&!x.block);
+  const nRows=nBase+lbSel().reduce((s,x)=>s+x.orig.length,0);
   const stat=x=>x.done?'<span class="chip off">Zaten aktarıldı</span>':x.block?`<span class="chip late">${esc(x.block)}</span>`:'<span class="chip in">Yeni</span>';
   const sipNo=o=>esc(String(o).replace(/^1126-/,""));
   sheet(`<h3>Arçelik'ten aktar · önizleme</h3>
@@ -2335,6 +2372,12 @@ async function akPreview(){
       <td class="r num">${l.done||l.block?"":l.ex==null?'<span class="muted" title="Liste fiyatı yok">?</span>':l.need?`<span class="chip warn">${TL(l.ex)}</span>`:"0"}</td><td>${stat(l)}</td></tr>
       `).join("")}
     </tbody></table></div></div>
+    ${lb?`<div><div class="hint"><b>Sonradan iptal edilenler · son 35 gün</b> — kasada satış olarak duran ama AX sisteminde artık “İptal edildi” olan ya da hiç bulunamayan (silinmiş/başka siparişe taşınmış) satışlar. İşaretliler <b>${dTR(LB.length?LB[0].date:lb.day)}</b> tarihli İPTAL olarak yazılır. AX'te okunan ${fmt0.format(lb.rows)} satır.</div>
+    ${lbWarn?`<div class="banner"><span>${esc(lbWarn)}</span></div>`:""}
+    ${LB.length?`<div class="tbl-wrap"><table style="min-width:760px"><thead><tr><th style="width:28px"></th><th>Mağaza</th><th>Satış tarihi</th><th>Sipariş</th><th>Müşteri</th><th class="r">Tutar</th><th>AX sistemi</th><th>Durum</th></tr></thead><tbody>
+    ${LB.map((x,j)=>`<tr><td><input type="checkbox" data-aklb="${j}" ${x.sel?"checked":""} ${x.block?"disabled":""} style="width:auto;margin:0;padding:0"></td><td>${x.area?esc(areaName(x.area)):"—"}</td><td class="num">${dTR(x.saleDate)}</td><td class="num">${esc(x.order)}</td><td>${esc(x.customer||"")}</td><td class="r num">${TL(x.amount)}</td>
+      <td>${x.why==="iptal"?'<span class="chip late">İptal edildi</span>':'<span class="chip warn">Satır bulunamadı (silinmiş/taşınmış)</span>'}</td><td>${x.block?`<span class="chip late">${esc(x.block)}</span>`:`<span class="chip in">${dTR(x.date)} tarihli İPTAL</span>`}</td></tr>`).join("")}
+    </tbody></table></div>`:'<div class="muted" style="font-size:13px">Sonradan iptal edilmiş satış yok.</div>'}</div>`:""}
     ${C.length?`<div><div class="hint"><b>İptaller</b> — AX sisteminde “İptal edildi” durumundaki satırlar. Kasada satışı olan iptal edilir; kasaya hiç girmemiş olan ne satış ne iptal olarak yazılır.</div>
     <div class="tbl-wrap"><table style="min-width:760px"><thead><tr><th>Mağaza</th><th>Sipariş</th><th>Müşteri</th><th>Ürün</th><th class="r">Tutar</th><th>İptal tarihi</th><th>Durum</th></tr></thead><tbody>
     ${C.map(l=>`<tr><td>${l.area?esc(areaName(l.area)):"—"}</td><td class="num">${sipNo(l.order)}</td><td>${esc(l.customer)}</td><td>${esc(l.name)}</td><td class="r num">${TL(l.amount)}</td><td class="num">${l.cancelDate?dTR(l.cancelDate):""}</td>
@@ -2347,6 +2390,8 @@ async function akPreview(){
     <div class="err" id="akErr" hidden></div>
     <div class="actions"><div class="right"><button type="button" class="btn" data-cancel>Vazgeç</button><button type="submit" class="btn primary" id="akGo" ${nRows?"":"disabled"}>${nRows?nRows+" kaydı Günlük Kasa'ya ekle":"Eklenecek yeni kayıt yok"}</button></div></div>`,"akForm2");
   $("#akForm2").style.maxWidth="1040px";
+  const goTxt=()=>{const n=nBase+lbSel().reduce((s,x)=>s+x.orig.length,0);const b=$("#akGo");if(b){b.disabled=!n;b.textContent=n?n+" kaydı Günlük Kasa'ya ekle":"Eklenecek yeni kayıt yok"}};
+  document.querySelectorAll("[data-aklb]").forEach(c=>c.onchange=()=>{LB[+c.dataset.aklb].sel=c.checked;goTxt()});
   const byI=i=>P.find(p=>p.i===+i);
   document.querySelectorAll("[data-akcard]").forEach(s=>s.onchange=()=>{byI(s.dataset.akcard).card=s.value||null});
   document.querySelectorAll("[data-akinst]").forEach(s=>s.onchange=()=>{byI(s.dataset.akinst).inst=s.value?+s.value:null});
@@ -2380,6 +2425,9 @@ async function akPreview(){
     for(const l of newC)l.orig.forEach((e,k)=>rows.push({area_id:e.area_id,date:l.cancelDate>TODAY?TODAY:l.cancelDate,kind:"İPTAL",cancel_of:e.id,customer:e.customer,
       note:("Dynamics iptali · Sip. "+String(l.order).replace(/^1126-/,"")).slice(0,300),madde_kodu:e.madde_kodu,qty:e.qty,pay:e.pay,card:e.card,installments:e.installments,
       amount:e.amount,rep:e.rep,discount_reason:null,ext_ref:"I:"+l.recid+(k?"#"+k:"")}));
+    for(const x of lbSel())x.orig.forEach((e,k)=>rows.push({area_id:e.area_id,date:x.date,kind:"İPTAL",cancel_of:e.id,customer:e.customer,
+      note:("Dynamics iptali · Sip. "+x.order+" · "+(x.why==="iptal"?"AX'te sonradan iptal edildi":"AX'te satır silinmiş/başka güne taşınmış")+" · "+dTR(e.date)+" satışı").slice(0,300),
+      madde_kodu:e.madde_kodu,qty:e.qty,pay:e.pay,card:e.card,installments:e.installments,amount:e.amount,rep:e.rep,discount_reason:null,ext_ref:"I:"+x.recid+(k?"#"+k:"")}));
     for(const t of newT){const p=t.p;rows.push({area_id:p.area,date:p.date,kind:"TAHSİLAT",customer:p.customer||null,
       note:("Sip. "+String(p.order).replace(/^1126-/,"")+" · "+p.odeme).slice(0,300),madde_kodu:null,qty:1,pay:p.pay,
       card:p.pay==="KK"?p.card:null,installments:p.pay==="KK"?p.inst:null,amount:t.amount,rep:null,discount_reason:null,ext_ref:t.ref})}
