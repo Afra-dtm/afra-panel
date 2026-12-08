@@ -898,10 +898,10 @@ async function saKasaLines(p){
   const L=await kasaSalesLines(from,to,"");let noCost=0;
   const out=L.map(e=>{if(e.cost==null)noCost++;const cost=e.cost!=null?e.cost:e.amount;
     return{sale_date:e.date,customer:e.customer||"—",kota:e.kota&&e.kota!=="—"?e.kota:"—",madde_kodu:e.madde_kodu,urun:e.urun,qty:e.qty,rep:e.rep||"—",store:saStoreName(e.area_id),
-      sale_price:e.amount,abs_price:e.abs||0,paro:e.paro||0,net:cost,marj:e.amount-cost,nocost:e.cost==null,iptal:!!e.iptal}});
+      sale_price:e.amount,abs_price:e.abs||0,paro:e.paro||0,net:cost,marj:e.amount-cost,nocost:e.cost==null,iptal:!!e.iptal,id:e.id,cancelOf:e.cancelOf||null,cancelFull:!!e.cancelFull}});
   SA.noCost=noCost;SA.lastDate=L.reduce((m,e)=>e.date>m?e.date:m,"");
   const mm=SA.months.find(m=>m.period===p);
-  if(mm){const t=out.reduce((a,l)=>(a.n+=l.iptal?0:1,a.adet+=l.qty,a.ciro+=l.sale_price,a.net+=l.net,a.marj+=l.marj,a.paro+=l.paro,a),{n:0,adet:0,ciro:0,net:0,marj:0,paro:0});
+  if(mm){const t=out.reduce((a,l)=>(a.n+=saIslem(l),a.adet+=l.qty,a.ciro+=l.sale_price,a.net+=l.net,a.marj+=l.marj,a.paro+=l.paro,a),{n:0,adet:0,ciro:0,net:0,marj:0,paro:0});
     mm.kasa={lines:t.n,adet:t.adet,ciro:t.ciro,net:t.net,marj:t.marj,paro:t.paro};if(mm.src==="kasa")Object.assign(mm,{lines:t.n,adet:t.adet,ciro:t.ciro,net:t.net,marj:t.marj,paro:t.paro})}
   return out;
 }
@@ -938,11 +938,20 @@ function agg(lines,key){
   for(const l of lines){
     const k=(typeof key==="function"?key(l):l[key])||"—";
     let a=m.get(k);if(!a){a={k,n:0,adet:0,ciro:0,net:0,marj:0,paro:0};m.set(k,a)}
-    a.n++;a.adet+=l.qty;a.ciro+=l.sale_price;a.net+=l.net;a.marj+=l.marj;a.paro+=l.paro;
+    a.n+=saIslem(l);a.adet+=l.qty;a.ciro+=l.sale_price;a.net+=l.net;a.marj+=l.marj;a.paro+=l.paro;
   }
   return[...m.values()];
 }
 const pct=(a,b)=>b?a/b:0;
+/* İşlem sayısı: satış +1, tam iptal −1 (satışı götürür), kısmi iptal 0 */
+const saIslem=l=>l.iptal?(l.cancelFull?-1:0):1;
+/* Zararına satışlar: iptal satırı listeye girmez; iptal edilen kısım asıl satıştan düşülür, kalan zararına ise listelenir */
+function saLosses(Ls){
+  const c=new Map();
+  Ls.forEach(l=>{if(!l.iptal||!l.cancelOf)return;const x=c.get(l.cancelOf)||{qty:0,sale_price:0,net:0,marj:0};x.qty+=l.qty;x.sale_price+=l.sale_price;x.net+=l.net;x.marj+=l.marj;c.set(l.cancelOf,x)});
+  return Ls.filter(l=>!l.iptal).map(l=>{const x=l.id&&c.get(l.id);return x?{...l,qty:l.qty+x.qty,sale_price:l.sale_price+x.sale_price,net:l.net+x.net,marj:l.marj+x.marj}:l})
+    .filter(l=>l.qty>0.0001&&l.marj<-0.005).sort((a,b)=>a.marj-b.marj);
+}
 const byCiro=(a,b)=>b.ciro-a.ciro;
 
 /* Mağaza giderleri: Afra Finans'taki ödenmiş gider kayıtlarından.
@@ -1014,7 +1023,7 @@ function vSatis(){
   const reps=agg(Ls,"rep").sort(byCiro),kotas=agg(Ls,"kota").sort(byCiro);
   const custs=agg(Ls,"customer").sort(byCiro).slice(0,15);
   const prods=agg(Ls,"urun").sort((a,b)=>b.adet-a.adet||b.ciro-a.ciro).slice(0,15);
-  const losses=Ls.filter(l=>l.marj<0).sort((a,b)=>a.marj-b.marj);
+  const losses=saLosses(Ls);
   const lossT=losses.reduce((a,l)=>a+l.marj,0);
   const prevM=SA.months.find(m=>m.period===prevYm(p));
   const d=prevM?pct(T.ciro-prevM.ciro,prevM.ciro):null;
@@ -1105,6 +1114,162 @@ function loadXLSX(){
   xlsxLoading=new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
     s.onload=()=>res();s.onerror=()=>{xlsxLoading=null;rej(new Error("Excel okuyucu yüklenemedi. İnternet bağlantınızı kontrol edin."))};document.head.appendChild(s)});
   return xlsxLoading;
+}
+/* ---------- Kurumsal Excel çıktısı ----------
+   Tüm "Excel indir" düğmeleri tabloyu önce SheetJS ile kurar (aoa_to_sheet), sonra afraWrite ile
+   ExcelJS'e aktarılıp biçimlenir: başlık bandı, koyu tablo başlığı, sabit başlık + filtre, TL / % / adet
+   biçimleri, toplam satırları, kenarlık, dönüşümlü zemin, yazdırma ayarı ve isteğe bağlı "Grafikler" sayfası.
+   ExcelJS yüklenemezse eski düz dosya iner (veri kaybı yok). */
+let exceljsLoading=null;
+function loadExcelJS(){
+  if(window.ExcelJS)return Promise.resolve();
+  if(exceljsLoading)return exceljsLoading;
+  exceljsLoading=new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
+    s.onload=()=>res();s.onerror=()=>{exceljsLoading=null;rej(new Error("Excel biçimleyici yüklenemedi."))};document.head.appendChild(s)});
+  return exceljsLoading;
+}
+const XC={brand:"FFC8102E",navy:"FF1F3864",navyL:"FFE8ECF4",zebra:"FFF7F8FA",line:"FFD9DDE3",grey:"FF6B7280",red:"FFC00000",white:"FFFFFFFF",warn:"FFFFF2CC"};
+const xcFill=argb=>({type:"pattern",pattern:"solid",fgColor:{argb}});
+const xcThin={style:"thin",color:{argb:XC.line}};
+const XF={qty:'#,##0.###;[Red]-#,##0.###;"–"',tl:'#,##0.00;[Red]-#,##0.00;"–"',int:'#,##0;[Red]-#,##0;"–"',pct:'0.0%;[Red]-0.0%;"–"',num1:'0.0;[Red]-0.0;"–"',date:"dd.mm.yyyy"};
+const xcLow=v=>String(v==null?"":v).toLocaleLowerCase("tr-TR");
+const xcIsTotal=v=>typeof v==="string"&&/^(toplam|genel toplam|tüm satışlar|mağazaya yazılan)/.test(xcLow(v).trim());
+const xcEmpty=v=>v==null||v==="";
+function xcDate(v){const m=typeof v==="string"&&/^(\d{2})\.(\d{2})\.(\d{4})$/.exec(v.trim());return m?new Date(Date.UTC(+m[3],+m[2]-1,+m[1])):null}
+
+/* Basit grafik çizici (canvas → PNG). type: bar | hbar | line. series: [{name, values}] */
+function xcChartPng(c){
+  const W=c.width||960,H=c.height||(c.type==="hbar"?Math.max(300,70+c.labels.length*26):380);
+  const cv=document.createElement("canvas");cv.width=W*2;cv.height=H*2;const g=cv.getContext("2d");g.scale(2,2);
+  const pal=["#C8102E","#1F3864","#8A94A6","#2E7D32","#E08E0B","#5B2C83"],F="Arial, Helvetica, sans-serif";
+  g.fillStyle="#fff";g.fillRect(0,0,W,H);
+  g.fillStyle="#1F2937";g.font=`bold 15px ${F}`;g.textBaseline="top";g.fillText(c.title||"",16,12);
+  const S=c.series.filter(s=>s.values.some(v=>v!=null));
+  if(S.length>1){let x=W-16;g.font=`12px ${F}`;[...S].reverse().forEach((s,i)=>{const w=g.measureText(s.name).width;x-=w;g.fillStyle="#374151";g.fillText(s.name,x,15);x-=16;g.fillStyle=pal[(S.length-1-i)%pal.length];g.fillRect(x,15,11,11);x-=14})}
+  const fmt=v=>{const a=Math.abs(v);return c.pct?(v*100).toLocaleString("tr-TR",{maximumFractionDigits:1})+"%":a>=1e6?(v/1e6).toLocaleString("tr-TR",{maximumFractionDigits:1})+" Mn":a>=1e3?(v/1e3).toLocaleString("tr-TR",{maximumFractionDigits:0})+" B":v.toLocaleString("tr-TR",{maximumFractionDigits:0})};
+  const all=S.flatMap(s=>s.values).filter(v=>v!=null),mx=Math.max(0,...all),mn=Math.min(0,...all);
+  const step=(()=>{const r=(mx-mn)||1,raw=r/5,p=Math.pow(10,Math.floor(Math.log10(raw))),n=raw/p;return(n<=1?1:n<=2?2:n<=5?5:10)*p})();
+  const lo=Math.floor(mn/step)*step,hi=Math.max(step,Math.ceil(mx/step)*step),ticks=[];for(let t=lo;t<=hi+step/2;t+=step)ticks.push(t);
+  g.font=`11px ${F}`;g.textBaseline="middle";
+  if(c.type==="hbar"){
+    const L=Math.min(260,16+Math.max(...c.labels.map(l=>g.measureText(String(l)).width))),T=48,R=70,B=28,pw=W-L-R,ph=H-T-B;
+    const x=v=>L+pw*(v-lo)/(hi-lo),n=c.labels.length,bh=ph/n,bw=Math.max(3,Math.min(18,(bh*.7)/S.length));
+    ticks.forEach(t=>{g.strokeStyle=t===0?"#9CA3AF":"#E5E7EB";g.beginPath();g.moveTo(x(t),T);g.lineTo(x(t),T+ph);g.stroke();g.fillStyle="#6B7280";g.textAlign="center";g.fillText(fmt(t),x(t),T+ph+14)});
+    c.labels.forEach((lab,i)=>{const y0=T+bh*i+(bh-bw*S.length)/2;g.fillStyle="#374151";g.textAlign="right";g.fillText(String(lab),L-8,T+bh*i+bh/2);
+      S.forEach((s,j)=>{const v=s.values[i];if(v==null)return;g.fillStyle=pal[j%pal.length];const a=x(Math.min(0,v)),b=x(Math.max(0,v));g.fillRect(a,y0+bw*j,Math.max(1,b-a),bw-1);
+        if(S.length===1){g.fillStyle="#374151";g.textAlign="left";g.fillText(fmt(v),b+4,y0+bw/2)}})});
+  }else{
+    const L=64,T=48,R=16,many=c.labels.length>16,B=many?44:30,pw=W-L-R,ph=H-T-B,n=c.labels.length;
+    const y=v=>T+ph*(1-(v-lo)/(hi-lo)),slot=pw/n;
+    ticks.forEach(t=>{g.strokeStyle=t===0?"#9CA3AF":"#E5E7EB";g.beginPath();g.moveTo(L,y(t));g.lineTo(L+pw,y(t));g.stroke();g.fillStyle="#6B7280";g.textAlign="right";g.fillText(fmt(t),L-6,y(t))});
+    const every=Math.ceil(n/31);
+    c.labels.forEach((lab,i)=>{if(i%every)return;const cx=L+slot*i+slot/2;g.save();g.fillStyle="#374151";g.translate(cx,T+ph+8);if(many){g.rotate(-Math.PI/4);g.textAlign="right"}else g.textAlign="center";g.textBaseline="top";g.fillText(String(lab),0,0);g.restore()});
+    if(c.type==="line"){S.forEach((s,j)=>{g.strokeStyle=pal[j%pal.length];g.lineWidth=2.5;g.beginPath();let st=false;s.values.forEach((v,i)=>{if(v==null)return;const px=L+slot*i+slot/2;st?g.lineTo(px,y(v)):(g.moveTo(px,y(v)),st=true)});g.stroke();g.lineWidth=1;
+      g.fillStyle=pal[j%pal.length];s.values.forEach((v,i)=>{if(v!=null){g.beginPath();g.arc(L+slot*i+slot/2,y(v),2.5,0,7);g.fill()}})})}
+    else{const bw=Math.max(2,Math.min(40,slot*.75/S.length));
+      c.labels.forEach((_,i)=>S.forEach((s,j)=>{const v=s.values[i];if(v==null)return;const x0=L+slot*i+(slot-bw*S.length)/2+bw*j;g.fillStyle=pal[j%pal.length];const a=y(Math.max(0,v)),b=y(Math.min(0,v));g.fillRect(x0,a,bw-1,Math.max(1,b-a));
+        if(n<=8){g.fillStyle="#374151";g.textAlign="center";g.textBaseline="bottom";g.fillText(fmt(v),x0+bw/2,a-2);g.textBaseline="middle"}}))}
+  }
+  return{data:cv.toDataURL("image/png"),w:W,h:H};
+}
+
+/* wb: SheetJS çalışma kitabı. opts: {title, subtitle, charts:[{title,type,labels,series,pct}], plain:true} */
+async function afraWrite(wb,fname,opts={}){
+  if(opts.plain)return XLSX.writeFile(wb,fname);
+  try{await loadExcelJS()}catch(e){toast("Biçimli Excel hazırlanamadı; düz Excel indiriliyor.");return XLSX.writeFile(wb,fname)}
+  try{await afraWriteX(wb,fname,opts)}catch(e){console.error("afraWrite",e);toast("Biçimli Excel hazırlanamadı; düz Excel indiriliyor.");XLSX.writeFile(wb,fname)}
+}
+async function afraWriteX(wb,fname,opts){
+  const title=opts.title||fname.replace(/\.xlsx$/i,"").replace(/_/g," ");
+  const made=new Date().toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+  const X=new ExcelJS.Workbook();X.creator="AFRA Panel";X.company="AFRA";X.created=new Date();X.title=title;
+  const names=[...wb.SheetNames];
+  const order=opts.charts&&opts.charts.length?[names[0],"__charts",...names.slice(1)]:names;
+  for(const nm of order){
+    if(nm==="__charts"){xcChartsSheet(X,opts.charts,title,made);continue}
+    xcSheet(X,wb.Sheets[nm],nm,title,opts.subtitle,made);
+  }
+  const buf=await X.xlsx.writeBuffer();
+  const url=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  const a=document.createElement("a");a.href=url;a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+}
+function xcBand(ws,ncol,title,sub){
+  ws.mergeCells(1,1,1,ncol);const t=ws.getCell(1,1);t.value="AFRA  ·  "+title;t.font={name:"Arial",size:14,bold:true,color:{argb:XC.white}};
+  t.fill=xcFill(XC.brand);t.alignment={vertical:"middle",indent:1};ws.getRow(1).height=30;
+  ws.mergeCells(2,1,2,ncol);const s=ws.getCell(2,1);s.value=sub;s.font={name:"Arial",size:9,italic:true,color:{argb:XC.grey}};s.alignment={vertical:"middle",indent:1};ws.getRow(2).height=18;
+  ws.getRow(3).height=8;
+}
+function xcSheet(X,sh,nm,title,subtitle,made){
+  const aoa=XLSX.utils.sheet_to_json(sh,{header:1,raw:true,defval:null,blankrows:true});
+  const z={};if(sh["!ref"]){const rg=XLSX.utils.decode_range(sh["!ref"]);for(let r=rg.s.r;r<=rg.e.r;r++)for(let c=rg.s.c;c<=rg.e.c;c++){const x=sh[XLSX.utils.encode_cell({r,c})];if(x&&x.z&&x.z!=="General")z[r+","+c]=x.z}}
+  const ncol=Math.max(4,...aoa.map(r=>r.length));const OFF=3;const ozet=/özet/i.test(nm);
+  const ws=X.addWorksheet(nm,{properties:{tabColor:{argb:ozet?XC.brand:XC.navy}},views:[{showGridLines:false}],
+    pageSetup:{paperSize:9,orientation:ncol>7?"landscape":"portrait",fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.4,right:.4,top:.5,bottom:.5,header:.3,footer:.3}}});
+  ws.headerFooter.oddFooter="&L&8AFRA Panel · "+title.replace(/&/g,"&&")+"&C&8&A&R&8Sayfa &P / &N";
+  xcBand(ws,ncol,title,[nm,subtitle,"Oluşturma: "+made].filter(Boolean).join("  ·  "));
+  // tabloları bul: başlık satırı = en az 2 dolu hücre, hepsi metin, sonraki satırda sayı var (ya da sayfanın ilk satırı, özet değilse)
+  const nonEmpty=r=>(r||[]).filter(v=>!xcEmpty(v));
+  const isHead=(i)=>{const r=aoa[i],ne=nonEmpty(r);if(ne.length<2||ne.some(v=>typeof v!=="string"))return false;
+    const nx=aoa[i+1];if(!nx||!nonEmpty(nx).length)return false;
+    if(nx.some(v=>typeof v==="number"))return true;
+    return i===0&&!ozet&&nonEmpty(nx).length>=Math.min(2,ne.length)};
+  const tables=[];
+  for(let i=0;i<aoa.length;i++){if(!isHead(i))continue;let e=i+1;while(e+1<aoa.length&&nonEmpty(aoa[e+1]).length)e++;tables.push({h:i,s:i+1,e});i=e}
+  const inT=new Map();tables.forEach(t=>{for(let r=t.h;r<=t.e;r++)inT.set(r,t)});
+  // sütun biçimi (tablo bazında)
+  tables.forEach(t=>{t.fmt=aoa[t.h].map((h,c)=>{const vals=[];for(let r=t.s;r<=t.e;r++){const v=(aoa[r]||[])[c];if(typeof v==="number")vals.push(v)}
+    if(!vals.length)return null;const hs=xcLow(h);
+    if(/%|payı|oranı?\b/.test(hs))return vals.every(v=>Math.abs(v)<=1.5)?XF.pct:XF.num1;
+    if(/adet|işlem|satır|miktar|taksit|sayı|sepet$|müşteri$|^gün$|kişi/.test(hs)&&vals.every(v=>Number.isInteger(v)))return XF.int;
+    if(/^(adet|miktar)$/.test(hs))return XF.qty;
+    return vals.every(v=>Number.isInteger(v))&&/^(sepet|uygun|ek garanti alan müşteri|beyaz eşya sepeti|ek garanti adet)/.test(hs)?XF.int:XF.tl})});
+  const widths=(sh["!cols"]||[]).map(c=>c&&c.wch);
+  let zebra=0;
+  aoa.forEach((row,ri)=>{
+    const R=ri+1+OFF,t=inT.get(ri),xr=ws.getRow(R);
+    if(t&&ri===t.s)zebra=0;
+    (row||[]).forEach((v,ci)=>{
+      if(xcEmpty(v)&&!t)return;const cell=xr.getCell(ci+1);
+      const d=xcDate(v);cell.value=d||(xcEmpty(v)?null:v);
+      cell.font={name:"Arial",size:10};
+      const zf=z[ri+","+ci];
+      if(d)cell.numFmt=XF.date;
+      else if(typeof v==="number")cell.numFmt=zf?(zf==="0.0%"?XF.pct:zf==="#,##0.00"?XF.tl:zf==="0"?XF.int:zf):t&&t.fmt[ci]?t.fmt[ci]:
+        (()=>{const lab=xcLow((row||[])[0]);return /%/.test(lab)?(Math.abs(v)<=1.5?XF.pct:XF.num1):/adet|işlem|satır|sayı|sepet|ürün \/ sepet/.test(lab)&&Number.isInteger(v)?XF.int:/adet|ürün \/ sepet/.test(lab)?XF.qty:XF.tl})();
+    });
+    if(t){
+      const n=t.fmt.length||aoa[t.h].length,last=Math.max(n,aoa[t.h].length);
+      if(ri===t.h){xr.height=Math.max(20,xr.height||0);for(let c=1;c<=last;c++){const cell=xr.getCell(c);cell.font={name:"Arial",size:10,bold:true,color:{argb:XC.white}};cell.fill=xcFill(XC.navy);
+          cell.alignment={vertical:"middle",horizontal:c===1?"left":"center",wrapText:true};cell.border={top:xcThin,bottom:xcThin,left:xcThin,right:xcThin}}}
+      else{const tot=xcIsTotal((row||[])[0]);zebra++;
+        for(let c=1;c<=last;c++){const cell=xr.getCell(c);cell.border={top:tot?{style:"medium",color:{argb:XC.navy}}:xcThin,bottom:xcThin,left:xcThin,right:xcThin};
+          if(tot){cell.font={...cell.font,name:"Arial",size:10,bold:true};cell.fill=xcFill(XC.navyL)}else if(zebra%2===0)cell.fill=xcFill(XC.zebra);
+          if(c>1&&cell.alignment==null)cell.alignment={vertical:"top"}}
+        const note=(row||[]).find(v=>typeof v==="string"&&/^İptal\b|· İptal|Alış fiyatı yok/.test(v));
+        if(/(^|· )İptal/.test(note||""))for(let c=1;c<=last;c++){const cell=xr.getCell(c);cell.font={...cell.font,color:{argb:XC.red}}}
+        else if(/Alış fiyatı yok/.test(note||""))for(let c=1;c<=last;c++)xr.getCell(c).fill=xcFill(XC.warn);}
+    }else if(nonEmpty(row).length){
+      const c1=xr.getCell(1);c1.font={name:"Arial",size:ri===0&&ozet?12:10,bold:true,color:{argb:ri===0&&ozet?XC.navy:"FF1F2937"}};
+      if(nonEmpty(row).length===2&&typeof row[0]==="string"){const c2=xr.getCell(2);c2.font={name:"Arial",size:10,bold:typeof row[1]==="number"};c2.alignment={horizontal:typeof row[1]==="number"?"right":"left"};
+        c1.border=c2.border={bottom:{style:"hair",color:{argb:XC.line}}};if(/net kâr|marj|ciro/.test(xcLow(row[0]))&&typeof row[1]==="number"&&row[1]<0)c2.font={...c2.font,color:{argb:XC.red}}}
+    }
+  });
+  // sütun genişlikleri: SheetJS'te verilen, yoksa içerikten
+  for(let c=1;c<=ncol;c++){let w=widths[c-1];if(!w){w=8;aoa.forEach(r=>{const v=(r||[])[c-1];if(v!=null)w=Math.max(w,Math.min(50,String(typeof v==="number"?v.toFixed(2):v).length+2))})}
+    ws.getColumn(c).width=Math.max(w+1,9)}
+  // ilk tablo sayfanın başındaysa: başlık sabit + filtre
+  const t0=tables[0];
+  if(t0&&t0.h<=1){ws.views=[{state:"frozen",ySplit:t0.h+1+OFF,xSplit:1,showGridLines:false}];
+    if(t0.e-t0.s>=4)ws.autoFilter={from:{row:t0.h+1+OFF,column:1},to:{row:t0.h+1+OFF,column:aoa[t0.h].length}};
+    ws.pageSetup.printTitlesRow=`${t0.h+1+OFF}:${t0.h+1+OFF}`}
+}
+function xcChartsSheet(X,charts,title,made){
+  const ws=X.addWorksheet("Grafikler",{properties:{tabColor:{argb:XC.brand}},views:[{showGridLines:false}],pageSetup:{paperSize:9,orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0}});
+  for(let c=1;c<=14;c++)ws.getColumn(c).width=12;
+  xcBand(ws,14,title,"Grafikler  ·  Oluşturma: "+made);
+  let row=4;
+  charts.forEach(ch=>{try{if(!ch||!ch.labels||!ch.labels.length)return;const p=xcChartPng(ch);const id=X.addImage({base64:p.data,extension:"png"});
+    const w=Math.min(p.w,960),h=Math.round(p.h*w/p.w);ws.addImage(id,{tl:{col:0.2,row:row-1+0.3},ext:{width:w,height:h}});row+=Math.ceil(h/20)+2}catch(e){console.warn("grafik",e)}});
 }
 const SA_COLS={date:["SATIŞ TARİHİ","TARİH","FATURA TARİHİ"],customer:["MÜŞTERİ ADI","MÜŞTERİ","CARİ ADI"],kota:["KOTA GRUBU","KOTA"],madde:["MADDE KODU"],
   urun:["ÜRÜN KISA KODU","ÜRÜN KODU","ÜRÜN"],qty:["MİKTAR","ADET"],rep:["TEMSİLCİ","SATIŞ TEMSİLCİSİ"],store:["MAĞAZA","ŞUBE"],
@@ -1208,12 +1373,19 @@ function bindSatis(){
     grp("Temsilci","rep","Temsilci");grp("Kota Grubu","kota","Kota grubu");grp("Müşteri","customer","Müşteri");grp("Ürün","urun","Ürün");
     const [yy,mm]=p.split("-").map(Number),days=new Date(yy,mm,0).getDate();
     add("Günlük",[["Tarih","İşlem","Adet","Ciro","Marj"],...Array.from({length:days},(_,i)=>{const ds=p+"-"+pad(i+1),d=agg(Ls.filter(l=>l.sale_date===ds),()=>"d")[0]||{n:0,adet:0,ciro:0,marj:0};return[dt(ds),d.n,r2(d.adet),r2(d.ciro),r2(d.marj)]})],[11,8,8,16,16]);
-    const loss=Ls.filter(l=>l.marj<0).sort((a,b)=>a.marj-b.marj);
+    const loss=saLosses(Ls);
     add("Zararına Satışlar",[["Tarih","Müşteri","Ürün","Temsilci","Mağaza","Satış","ABS fiyatı","Marj"],...loss.map(l=>[dt(l.sale_date),l.customer,l.urun,l.rep,l.store,r2(l.sale_price),r2(l.net),r2(l.marj)])],[11,32,30,20,12,14,14,14]);
     const cats=[...new Set([...ex.shops.flatMap(s=>Object.keys(ex.res[s].cats)),...Object.keys(ex.ortakCats)])].sort((a,b)=>a.localeCompare(b,"tr"));
     add("Giderler",[["Kategori",...ex.shops,"Ortak","Toplam"],...cats.map(c=>{const v=ex.shops.map(s=>ex.res[s].cats[c]||0),o=ex.ortakCats[c]||0;return[c,...v.map(r2),r2(o),r2(v.reduce((a,b)=>a+b,0)+o)]}),
       ["Mağazaya yazılan",...ex.shops.map(s=>r2(ex.res[s].direct+ex.res[s].shared)),"bölündü",r2(gT)]],[24,...ex.shops.map(()=>14),14,14]);
-    XLSX.writeFile(wb,`Aylik_Satis_Analizi_${p}.xlsx`);
+    const dd=Array.from({length:days},(_,i)=>{const a=Ls.filter(l=>l.sale_date===p+"-"+pad(i+1));return[a.reduce((s,l)=>s+l.sale_price,0),a.reduce((s,l)=>s+l.marj,0)]});
+    const rp=agg(Ls,"rep").sort(byCiro).slice(0,15),kt=agg(Ls,"kota").sort(byCiro).slice(0,12);
+    await afraWrite(wb,`Aylik_Satis_Analizi_${p}.xlsx`,{title:"Aylık Satış Analizi · "+ymLabel(p),subtitle:"Kaynak: "+src,charts:[
+      {title:"Günlük ciro ve marj (TL)",type:"bar",labels:dd.map((_,i)=>String(i+1)),series:[{name:"Ciro",values:dd.map(d=>d[0])},{name:"Marj",values:dd.map(d=>d[1])}]},
+      {title:"Mağaza bazında ciro, marj ve net kâr (TL)",type:"bar",labels:kz.map(r=>r.k),series:[{name:"Ciro",values:kz.map(r=>r.ciro)},{name:"Marj",values:kz.map(r=>r.marj)},{name:"Net kâr",values:kz.map(r=>r.nk)}]},
+      {title:"Temsilci cirosu — ilk 15 (TL)",type:"hbar",labels:rp.map(r=>r.k),series:[{name:"Ciro",values:rp.map(r=>r.ciro)}]},
+      {title:"Temsilci marj % (ABS fiyatına göre)",type:"hbar",pct:true,labels:rp.map(r=>r.k),series:[{name:"Marj %",values:rp.map(r=>pct(r.marj,r.net))}]},
+      {title:"Kota grubu cirosu — ilk 12 (TL)",type:"hbar",labels:kt.map(r=>r.k),series:[{name:"Ciro",values:kt.map(r=>r.ciro)}]}]});
   });
   const del=$("#saDel");
   if(del)armDelete(del,async()=>{
@@ -1451,7 +1623,10 @@ function bindSepet(){
     add("Sütun açıklamaları",[["Sütun","Açıklama"],...SP_REP_COLS.map(c=>[c[1].replace(/<br>/g," "),c[2]])],[20,120]);
     add("Sepetler",[["Tarih","Müşteri","Mağaza","Temsilci","Tutar","Ürün adedi","Ürün grupları","Ek garanti adet","Ürünler"],
       ...R.P.slice().sort((a,b)=>a.date.localeCompare(b.date)||b.tl-a.tl).map(b=>[dt(b.date),b.customer,b.store,b.rep,r2(b.tl),b.n,b.grps.join(", "),b.egQty||null,b.urunler])],[11,30,12,20,14,10,40,10,60]);
-    XLSX.writeFile(wb,`Sepet_Capraz_Satis_${SP.period}${SP.store?"_"+SP.store:""}.xlsx`);
+    await afraWrite(wb,`Sepet_Capraz_Satis_${SP.period}${SP.store?"_"+SP.store:""}.xlsx`,{title:"Sepet & Çapraz Satış · "+ymLabel(SP.period),subtitle:SP.store||"Tüm mağazalar (Kurumsal hariç)",charts:[
+      {title:"Sepetteki ürün adedine göre sepet sayısı",type:"bar",labels:R.adetD.map(d=>d.k),series:[{name:"Sepet",values:R.adetD.map(d=>d.sepet)}]},
+      {title:"Sepet tutarı aralıkları: sepet ve ciro payı",type:"bar",pct:true,labels:R.tlD.map(d=>d.k),series:[{name:"Sepet payı",values:R.tlD.map(d=>d.pay==null?null:d.pay/100)},{name:"Ciro payı",values:R.tlD.map(d=>d.ciroPay==null?null:d.ciroPay/100)}]},
+      {title:"Temsilci: çapraz satış % ve ek garanti alan %",type:"hbar",pct:true,labels:R.reps.map(r=>r.k),series:[{name:"Çapraz satış",values:R.reps.map(r=>r.cokGrup==null?null:r.cokGrup/100)},{name:"Ek garanti",values:R.reps.map(r=>r.eg&&r.eg.oran!=null?r.eg.oran/100:null)}]}]});
   };
 }
 
@@ -2526,7 +2701,7 @@ async function kasaSalesLines(from,to,area,site){
       ipt.forEach(i=>{const l=byId.get(i.cancel_of);if(!l)return;const f=l.qty?(+i.qty)/l.qty:0;const sc=v=>v==null?null:-v*f;
         lines.push({...l,id:i.id,date:i.date,origDate:l.date,area_id:i.area_id,created_at:i.created_at,qty:-(+i.qty),amount:-(+i.amount),commission:-(+i.commission),
           list:sc(l.list),olizR:sc(l.olizR),paro:sc(l.paro),net:sc(l.net),ind:sc(l.ind),abs:sc(l.abs),cost:sc(l.cost),brut:sc(l.brut),netKar:l.brut==null?null:sc(l.brut)+(+i.commission),
-          iptal:true,discount_reason:"İptal: "+(i.note||""),payTxt:"İptal · "+l.payTxt})});
+          iptal:true,cancelOf:i.cancel_of,cancelFull:f>=0.9999,discount_reason:"İptal: "+(i.note||""),payTxt:"İptal · "+l.payTxt})});
     }
     return lines.sort((a,b)=>(a.date+a.area_id+String(a.created_at)).localeCompare(b.date+b.area_id+String(b.created_at)));
 }
@@ -2665,7 +2840,10 @@ async function grExcel(){
     pg("Personel",grGroup(L,e=>e.rep),"Personel");
     if(!GR.area)pg("Mağaza",grGroup(L,e=>areaName(e.area_id)),"Mağaza");
     if(GR.from!==GR.to)pg("Günler",grGroup(L,e=>e.date).sort((a,b)=>a.k.localeCompare(b.k)),"Gün");
-    XLSX.writeFile(wb,`Afra_Perakende_${GR.from}${GR.from!==GR.to?"_"+GR.to:""}${GR.area?"_"+areaName(GR.area).replace(/\s+/g,"_"):""}.xlsx`);return;
+    {const P=grGroup(L,e=>e.rep).slice(0,15);
+    await afraWrite(wb,`Afra_Perakende_${GR.from}${GR.from!==GR.to?"_"+GR.to:""}${GR.area?"_"+areaName(GR.area).replace(/\s+/g,"_"):""}.xlsx`,{title:"Perakende Raporu · "+per,subtitle:area,charts:[
+      {title:"Personel: satış ve ekstra indirim (TL)",type:"hbar",labels:P.map(r=>r.k),series:[{name:"Satış",values:P.map(r=>r.ciro)},{name:"Ekstra indirim",values:P.map(r=>r.ind)}]},
+      {title:"Personel: ekstra iskonto %",type:"hbar",pct:true,labels:P.map(r=>r.k),series:[{name:"İskonto %",values:P.map(r=>r.indP)}]}]})}return;
   }
   add("Özet",[["Afra Finans · Günlük Rapor",""],["Dönem",per],["Mağaza",area],["",""],
     ["Satış (ciro)",r2(T.ciro)],["Adet",T.adet],
@@ -2684,7 +2862,12 @@ async function grExcel(){
   grp("Kota",grGroup(L,e=>e.kota),"Kota grubu");
   if(!GR.area)grp("Mağaza",grGroup(L,e=>areaName(e.area_id)),"Mağaza");
   if(GR.from!==GR.to)grp("Günler",grGroup(L,e=>e.date).sort((a,b)=>a.k.localeCompare(b.k)),"Gün",true);
-  XLSX.writeFile(wb,`Afra_Rapor_${GR.from}${GR.from!==GR.to?"_"+GR.to:""}${GR.area?"_"+areaName(GR.area).replace(/\s+/g,"_"):""}.xlsx`);
+  const gP=grGroup(L,e=>e.rep).slice(0,15),gK=grGroup(L,e=>e.kota).slice(0,12),gM=grGroup(L,e=>areaName(e.area_id)),gD=grGroup(L,e=>e.date).sort((a,b)=>a.k.localeCompare(b.k));
+  await afraWrite(wb,`Afra_Rapor_${GR.from}${GR.from!==GR.to?"_"+GR.to:""}${GR.area?"_"+areaName(GR.area).replace(/\s+/g,"_"):""}.xlsx`,{title:"Günlük Rapor · "+per,subtitle:area,charts:[
+    GR.from!==GR.to?{title:"Günlük satış ve brüt kâr (TL)",type:"bar",labels:gD.map(r=>dTR(r.k).slice(0,5)),series:[{name:"Satış",values:gD.map(r=>r.ciro)},{name:"Brüt kâr",values:gD.map(r=>r.brut)}]}:null,
+    !GR.area?{title:"Mağaza: satış, brüt kâr, net kâr (TL)",type:"bar",labels:gM.map(r=>r.k),series:[{name:"Satış",values:gM.map(r=>r.ciro)},{name:"Brüt kâr",values:gM.map(r=>r.brut)},{name:"Net kâr",values:gM.map(r=>r.netKar)}]}:null,
+    {title:"Personel satışı — ilk 15 (TL)",type:"hbar",labels:gP.map(r=>r.k),series:[{name:"Satış",values:gP.map(r=>r.ciro)},{name:"Brüt kâr",values:gP.map(r=>r.brut)}]},
+    {title:"Kota grubu satışı — ilk 12 (TL)",type:"hbar",labels:gK.map(r=>r.k),series:[{name:"Satış",values:gK.map(r=>r.ciro)}]}].filter(Boolean)});
 }
 /* === ARÇELİK ÖDEME PLANI (yönetici) ===
    Arçelik "Yetkili Satıcı Ekstresi" yüklenir. DBS her çarşamba, o güne kadar
@@ -2881,7 +3064,7 @@ async function arExport(){
   P.weeks.filter(w=>AR.showAll||w.w>=TODAY).forEach(w=>w.lines.forEach(l=>det.push([arDate(w.w),arDate(l.due_date),arDate(l.mahsup_date),l.mahsup_no,AR_KIND[l.kind],l.description,l.debit,l.credit])));
   const ws2=XLSX.utils.aoa_to_sheet(det);ws2["!cols"]=[{wch:12},{wch:11},{wch:11},{wch:12},{wch:14},{wch:48},{wch:14},{wch:14}];
   XLSX.utils.book_append_sheet(wb,ws2,"Hareketler");
-  XLSX.writeFile(wb,`Arcelik_Odeme_Plani_${AR.cur.as_of}.xlsx`);
+  afraWrite(wb,`Arcelik_Odeme_Plani_${AR.cur.as_of}.xlsx`,{title:"Arçelik Ödeme Planı · "+dTR(AR.cur.as_of)});
 }
 function bindArcelik(){
   if(S.view!=="arcelik")return;
@@ -2930,7 +3113,7 @@ function bindYedek(){
       }
       const s=XLSX.utils.aoa_to_sheet([["Afra Finans yedeği",new Date().toLocaleString("tr-TR")],[],...sum]);s["!cols"]=[{wch:22},{wch:26},{wch:10}];
       XLSX.utils.book_append_sheet(wb,s,"Özet");wb.SheetNames.unshift(wb.SheetNames.pop());
-      XLSX.writeFile(wb,`Afra_Finans_Yedek_${TODAY}.xlsx`);m.textContent="Yedek indirildi ("+sum.slice(1).reduce((a,r)=>a+(+r[2]||0),0).toLocaleString("tr-TR")+" satır).";
+      XLSX.writeFile(wb,`Afra_Finans_Yedek_${TODAY}.xlsx`);/* yedek: geri yükleme için düz */m.textContent="Yedek indirildi ("+sum.slice(1).reduce((a,r)=>a+(+r[2]||0),0).toLocaleString("tr-TR")+" satır).";
     }catch(e){m.textContent="Hata: "+errMsg(e)}
     b.disabled=false;
   };
@@ -3945,7 +4128,7 @@ function bindWebFiyat(){
   document.querySelectorAll("[data-wfm]").forEach(b=>b.onclick=()=>{const m=b.dataset.wfm,x=WF.snaps.filter(y=>y.period===m).find(y=>y.status==="tamam")||WF.snaps.find(y=>y.period===m);if(x)wfSelect(x.id)});const m=$("#wfMore");if(m)m.onclick=()=>{WF.limit+=200;render()};
   const x=$("#wfXlsx");if(x)x.onclick=async()=>{await loadXLSX();const L=wfFiltered();
     const aoa=[["Arama adı","Ürün","Kategori","Üstü çizili fiyat","Oliz'li fiyat","İndirim TL","İndirim %","Madde kodu","Bağlantı"],...L.map(r=>{const dd=r.list_price&&r.sale_price<r.list_price?r.list_price-r.sale_price:0;return[r.search_name,r.title,r.category,r.list_price,r.sale_price,dd,dd?Math.round(dd/r.list_price*1000)/10:0,r.code,r.url]})];
-    const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[16,48,36,14,14,12,10,14,40].map(w=>({wch:w}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Arçelik Fiyatları");XLSX.writeFile(wb,`Arcelik_Site_Fiyatlari_${(()=>{const c=(WF.snaps||[]).find(x=>x.id===WF.sel);return c?c.period+"_"+c.half+"donem":TODAY})()}.xlsx`)};
+    const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[16,48,36,14,14,12,10,14,40].map(w=>({wch:w}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Arçelik Fiyatları");afraWrite(wb,`Arcelik_Site_Fiyatlari_${(()=>{const c=(WF.snaps||[]).find(x=>x.id===WF.sel);return c?c.period+"_"+c.half+"donem":TODAY})()}.xlsx`,{title:"Arçelik Site Fiyatları"})};
 }
 
 
@@ -4116,7 +4299,11 @@ async function mtExcel(){
   const ks=[["Mağaza","Gün","Devir","Nakit giriş","Nakit çıkış","Gün sonu kasa"]];
   (MT.area?mtAreas().filter(a=>a.id===MT.area):mtAreas()).forEach(a=>{let run=(MT.devir||{})[a.id]||0;[...new Set(L.filter(r=>r.area_id===a.id).map(r=>r.date))].sort().forEach(d=>{const t=mtSums(L.filter(r=>r.area_id===a.id&&r.date===d));const o=run;run+=t.nakit;ks.push([a.name,dTR(d),o,t.nGir,t.nCik,run])})});
   const ws3=XLSX.utils.aoa_to_sheet(ks);ws3["!cols"]=[20,11,14,14,14,14].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws3,"Kasa");
-  XLSX.writeFile(wb,`Gunluk_Islem_${MT.mode==="gun"?MT.date:MT.month}${MT.area?"_"+areaName(MT.area).replace(/\s+/g,"_"):""}.xlsx`);
+  const mA=mtAreas().map(a=>({k:a.name,t:mtSums(L.filter(r=>r.area_id===a.id))})).filter(x=>x.t.n);
+  const mD=[...new Set(L.map(r=>r.date))].sort().map(d=>({k:dTR(d).slice(0,5),t:mtSums(L.filter(r=>r.date===d))}));
+  await afraWrite(wb,`Gunluk_Islem_${MT.mode==="gun"?MT.date:MT.month}${MT.area?"_"+areaName(MT.area).replace(/\s+/g,"_"):""}.xlsx`,{title:"Günlük İşlem · "+(MT.mode==="gun"?dTR(MT.date):ymLabel(MT.month)),subtitle:MT.area?areaName(MT.area):"Tüm mağazalar",charts:[
+    {title:"Mağaza: net satış, tahsilat, gider (TL)",type:"bar",labels:mA.map(x=>x.k),series:[{name:"Net satış",values:mA.map(x=>x.t.net)},{name:"Tahsilat",values:mA.map(x=>x.t.TAHSİLAT)},{name:"Gider",values:mA.map(x=>x.t.GİDER)}]},
+    mD.length>1?{title:"Günlük net satış ve tahsilat (TL)",type:"bar",labels:mD.map(x=>x.k),series:[{name:"Net satış",values:mD.map(x=>x.t.net)},{name:"Tahsilat",values:mD.map(x=>x.t.TAHSİLAT)}]}:null].filter(Boolean)});
 }
 function bindIslem(){
   if(S.view!=="islem")return;
@@ -4277,7 +4464,7 @@ function bindAlis(){
   const x=$("#afXlsx");if(x)x.onclick=async()=>{await loadXLSX();const rep=AF.reports.find(r=>r.id===AF.sel);const L=afRows();
     const aoa=[["Madde kodu","Ürün","En yüksek alış","Fatura no","Fatura tarihi","Son alış","Son alış tarihi","En düşük alış","Fatura satırı","Önceki ay","Fark"],
       ...L.map(r=>[r.madde_kodu,r.urun,r.max_price,r.max_inv_no,r.max_inv_date?dTR(r.max_inv_date):"",r.last_price,r.last_inv_date?dTR(r.last_inv_date):"",r.min_price,r.n_lines,r.prev,r.chg==null?null:Math.round(r.chg*100)/100])];
-    const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[14,36,14,14,12,12,12,12,10,12,10].map(w=>({wch:w}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Alış "+rep.period);XLSX.writeFile(wb,`Alis_Fiyatlari_${rep.period}.xlsx`)};
+    const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[14,36,14,14,12,12,12,12,10,12,10].map(w=>({wch:w}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Alış "+rep.period);afraWrite(wb,`Alis_Fiyatlari_${rep.period}.xlsx`,{title:"Alış Fiyatları · "+rep.period})};
 }
 
 /* === GİDERLER (txns tablosu, type='gider') ===
@@ -4430,7 +4617,7 @@ function bindGider(){
     const aoa=[["Tarih","Birim","Kategori","Tedarikçi","Açıklama","Ödeme şekli","Durum","Tutar","Sabit gider","Kaynak"],
       ...L.map(t=>[dTR(t.date),t.area_id?areaName(t.area_id):"Ortak",t.category||"",t.party||"",t.note||"",t.pay?(GD_PAYL[t.pay]||t.pay):"",t.status==="odendi"?"Ödendi":"Bekliyor",t.amount,t.recurring?"Evet":"",t.manual_txn_id?"Günlük İşlem":"Giderler"])];
     const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[12,18,22,26,34,14,10,14,10,14].map(w=>({wch:w}));
-    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Giderler");XLSX.writeFile(wb,`Giderler_${gdMonth()}.xlsx`)};
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Giderler");afraWrite(wb,`Giderler_${gdMonth()}.xlsx`,{title:"Giderler · "+ymLabel(gdMonth())})};
 }
 
 /* === GÜNLÜK SEVKİYAT KONTROLÜ === */
@@ -4635,7 +4822,7 @@ async function svExport(withCheck,withRep){
   ["PARSELLER","GÜNEŞLİ"].forEach(s=>{const x=rows.filter(r=>r.store===s);if(x.length)aoa.push([s,x.length,...(withCheck?[x.filter(r=>r.checked).length]:[]),x.filter(r=>r.manual).length])});
   const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[12,12,16,26,16,30,...(withRep?[18]:[]),50,...(withCheck?[8,16]:[]),28].map(w=>({wch:w}));
   ws["!autofilter"]={ref:`A3:${XLSX.utils.encode_col(H.length-1)}${3+rows.length}`};
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,d+" Sevkiyat");XLSX.writeFile(wb,`Sevkiyat_${d}.xlsx`);
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,d+" Sevkiyat");afraWrite(wb,`Sevkiyat_${d}.xlsx`,{title:"Sevkiyat Kontrolü · "+dTR(d)});
 }
 
 
@@ -4963,7 +5150,7 @@ async function prExport(){
     ...prCodes("urun",end).map(code=>{const r=prRuleAt("urun",code,end);return["Seçili ürün",code,(GK.prodMap[code]||{}).urun||"",r.rate,r.per_unit,dTR(r.valid_from)]}),
     [],["Ekstra iskontolu satışlar (satış < liste − oliz, "+PR_ISK_TOL+" TL üstü fark) prim almaz."]];
   const ws3=XLSX.utils.aoa_to_sheet(s3);ws3["!cols"]=[26,30,40,9,10,11].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws3,"Kurallar");
-  XLSX.writeFile(wb,`Prim_${p}.xlsx`);
+  afraWrite(wb,`Prim_${p}.xlsx`,{title:"Prim Hesabı · "+ymLabel(p)});
 }
 function bindPrim(){
   if(S.view!=="prim")return;const on=(s,fn)=>{const el=$(s);if(el)el.onclick=fn};
