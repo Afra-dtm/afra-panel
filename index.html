@@ -4263,7 +4263,11 @@ function vIslem(){
   const kasaCards=shownAreas.map(a=>{const R=L.filter(r=>r.area_id===a.id),t=mtSums(R),dv=(MT.devir||{})[a.id]||0,st=(MT.start||{})[a.id];
     return`<div class="kpi"><label>${esc(a.name)} kasası</label><div class="v num ${dv+t.nakit<0?"neg":""}">${TL(dv+t.nakit)}</div>
       <div class="s kasa-rows"><span>Devir</span><span class="num" style="text-align:right">${TL(dv)}</span><span>+ Nakit giriş</span><span class="num pos" style="text-align:right">${TL(t.nGir)}</span><span>− Nakit çıkış</span><span class="num neg" style="text-align:right">${TL(t.nCik)}</span></div>
-      <div class="s" style="margin-top:6px">${st?`Açılış: ${dTR(st.start_date)} · ${TL(st.amount)}`:"Açılış bakiyesi girilmedi"}${S.isAdmin?` · <a href="#" data-mtstart="${a.id}">${st?"değiştir":"gir"}</a>`:""}</div></div>`}).join("");
+      <div class="s" style="margin-top:6px">${st?`Açılış: ${dTR(st.start_date)} · ${TL(st.amount)}`:"Açılış bakiyesi girilmedi"}${S.isAdmin?` · <a href="#" data-mtstart="${a.id}">${st?"değiştir":"gir"}</a>`:""}</div></div>`}).join("")
+    +(shownAreas.length>1?(()=>{let dv=0,gir=0,cik=0,nk=0;shownAreas.forEach(a=>{const t=mtSums(L.filter(r=>r.area_id===a.id));dv+=(MT.devir||{})[a.id]||0;gir+=t.nGir;cik+=t.nCik;nk+=t.nakit});
+      return`<div class="kpi"><label>Toplam kasa (${shownAreas.length} mağaza)</label><div class="v num ${dv+nk<0?"neg":""}">${TL(dv+nk)}</div>
+      <div class="s kasa-rows"><span>Devir</span><span class="num" style="text-align:right">${TL(dv)}</span><span>+ Nakit giriş</span><span class="num pos" style="text-align:right">${TL(gir)}</span><span>− Nakit çıkış</span><span class="num neg" style="text-align:right">${TL(cik)}</span></div>
+      <div class="s" style="margin-top:6px">${shownAreas.map(a=>esc(a.name.replace(" Mağaza",""))).join(" + ")}</div></div>`})():"");
   let daily="";
   if(MT.mode==="ay"&&L.length){const days=[...new Set(L.map(r=>r.date))].sort();
     daily=shownAreas.map(a=>{let run=(MT.devir||{})[a.id]||0;const tr=days.map(d=>{const t=mtSums(L.filter(r=>r.area_id===a.id&&r.date===d));if(!t.n)return"";const o=run;run+=t.nakit;
