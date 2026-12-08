@@ -1890,7 +1890,7 @@ function gkProfitKpis(s){
     <div class="kpi"><label>Satış (ciro)</label><div class="v num">${TL(s.ciro)}</div><div class="s">Tahsilat: ${TL(s.tahsilat)}</div></div>
     <div class="kpi"><label>Satış maliyeti</label><div class="v num">${TL(s.cost)}</div><div class="s">ABS − oliz×%85 (Arçelik katkısı)</div></div>
     <div class="kpi"><label>Kart komisyonu</label><div class="v num neg">${TL(s.kom)}</div><div class="s">${s.kkN} KK işlemi</div></div>
-    <div class="kpi"><label>Net kâr</label><div class="v num ${s.netKar<0?"neg":"pos"}">${TL(s.netKar)}</div><div class="s">Brüt ${TL(s.brut)} · gider ${TL(s.gider)}${s.satisKnown?" · marj "+pctTxt(pct(s.brut,s.satisKnown)):""}</div></div>
+    <div class="kpi"><label>Net kâr</label><div class="v num ${s.netKar<0?"neg":"pos"}">${TL(s.netKar)}${s.satisKnown?` <span style="font-size:.6em;font-weight:600">${pctTxt(pct(s.netKar,s.satisKnown))}</span>`:""}</div><div class="s">Brüt ${TL(s.brut)} · gider ${TL(s.gider)}${s.satisKnown?" · marj "+pctTxt(pct(s.brut,s.satisKnown)):""}</div></div>
   </section>
   ${s.missing?`<div class="banner"><span>${s.missing} satışın maliyeti bulunamadı (${TL(s.missingAmt)}); bu satışlar kâra dahil edilmedi. Ürün seçilmemiş ya da ürünün fiyatı yok. Fiyat & Komisyon sekmesinden ürünü ekleyip satırı düzeltebilirsiniz.</span></div>`:""}`;
 }
@@ -1903,14 +1903,14 @@ function gkMonthHtml(){
     const L=GK.entries.filter(e=>e.date===ds);const s=gkSum(L);const son=devir+s.nakitIn-s.nakitOut;
     rows.push(`<tr class="clickable" data-day="${ds}"><td class="num">${pad(i)}.${pad(m)}</td>${PAYS.map(([k])=>`<td class="r num">${s.byPay[k]?TLs(s.byPay[k]):"–"}</td>`).join("")}
       <td class="r num"><b>${s.toplam?TLs(s.toplam):"–"}</b></td><td class="r num">${s.gider?TLs(s.gider):"–"}</td><td class="r num">${s.kom?TLs(s.kom):"–"}</td><td class="r num">${TLs(son)}</td><td>${GK.area==="ALL"?"":gkCloseChip(isClosed(GK.area,ds))}</td>
-      ${A?`<td class="r num">${s.cost?TLs(s.cost):"–"}</td><td class="r num ${s.netKar<0?"neg":s.netKar>0?"pos":""}">${s.n?TLs(s.netKar):"–"}${s.missing?' <span class="chip warn" title="Maliyeti eksik satış">!</span>':""}</td>`:""}</tr>`);
+      ${A?`<td class="r num">${s.cost?TLs(s.cost):"–"}</td><td class="r num ${s.netKar<0?"neg":s.netKar>0?"pos":""}">${s.n?TLs(s.netKar):"–"}${s.missing?' <span class="chip warn" title="Maliyeti eksik satış">!</span>':""}</td><td class="r num ${s.netKar<0?"neg":""}">${s.satisKnown?pctTxt(pct(s.netKar,s.satisKnown)):"–"}</td>`:""}</tr>`);
     devir=son;
   }
   return`${A?gkProfitKpis(tot):""}
   <section class="panel"><div class="panel-h"><h2>Aylık icmal · ${ymLabel(GK.month)}</h2><span class="meta">Güne gitmek için satıra dokunun</span></div>
-    <div class="tbl-wrap"><table style="min-width:${A?1060:880}px"><thead><tr><th>Gün</th>${PAYS.map(([,l])=>`<th class="r">${l}</th>`).join("")}<th class="r">Toplam</th><th class="r">Gider</th><th class="r">Komisyon</th><th class="r">Kasa devir</th><th>Kapanış</th>${A?'<th class="r">Maliyet</th><th class="r">Net kâr</th>':""}</tr></thead>
-    <tbody>${rows.join("")||`<tr><td colspan="12" class="muted" style="text-align:center;padding:20px">Bu ay için kayıt yok.</td></tr>`}</tbody>
-    <tfoot><tr><td>Toplam</td>${PAYS.map(([k])=>`<td class="r num">${TLs(tot.byPay[k])}</td>`).join("")}<td class="r num">${TLs(tot.toplam)}</td><td class="r num">${TLs(tot.gider)}</td><td class="r num">${TLs(tot.kom)}</td><td class="r num">${TLs(devir)}</td><td></td>${A?`<td class="r num">${TLs(tot.cost)}</td><td class="r num">${TLs(tot.netKar)}</td>`:""}</tr></tfoot></table></div>
+    <div class="tbl-wrap"><table style="min-width:${A?1130:880}px"><thead><tr><th>Gün</th>${PAYS.map(([,l])=>`<th class="r">${l}</th>`).join("")}<th class="r">Toplam</th><th class="r">Gider</th><th class="r">Komisyon</th><th class="r">Kasa devir</th><th>Kapanış</th>${A?'<th class="r">Maliyet</th><th class="r">Net kâr</th><th class="r">Kâr %</th>':""}</tr></thead>
+    <tbody>${rows.join("")||`<tr><td colspan="13" class="muted" style="text-align:center;padding:20px">Bu ay için kayıt yok.</td></tr>`}</tbody>
+    <tfoot><tr><td>Toplam</td>${PAYS.map(([k])=>`<td class="r num">${TLs(tot.byPay[k])}</td>`).join("")}<td class="r num">${TLs(tot.toplam)}</td><td class="r num">${TLs(tot.gider)}</td><td class="r num">${TLs(tot.kom)}</td><td class="r num">${TLs(devir)}</td><td></td>${A?`<td class="r num">${TLs(tot.cost)}</td><td class="r num">${TLs(tot.netKar)}</td><td class="r num">${tot.satisKnown?pctTxt(pct(tot.netKar,tot.satisKnown)):"–"}</td>`:""}</tr></tfoot></table></div>
     <div class="insight"><span>Ciro: <b>${TL(tot.ciro)}</b></span><span>Tahsilat: <b>${TL(tot.tahsilat)}</b></span><span>KK işlemi: <b>${tot.kkN}</b> · ort. taksit <b>${tot.kkN?(tot.kkTaksit/tot.kkN).toLocaleString("tr-TR",{maximumFractionDigits:1}):"—"}</b></span><span>Ort. komisyon: <b>${tot.byPay.KK?pctTxt(pct(tot.kom,tot.byPay.KK)):"—"}</b></span></div>
   </section>`;
 }
