@@ -542,6 +542,7 @@ async function startApp(){
   if(!S.profile.active){$("#app").innerHTML='<div class="banner bad">Hesabınız pasif durumda. Yöneticinizle görüşün.</div>';buildChrome();return}
   buildChrome();
   let v=null;try{v=localStorage.getItem("afra.view."+S.me.id)}catch(e){}
+  try{const hv=new URLSearchParams(location.search).get("v");if(hv){if(viewAllowed(hv))v=hv;history.replaceState(null,"",location.pathname)}}catch(e){}
   S.view=viewAllowed(v)?v:firstView();
   render();
 }
@@ -1661,7 +1662,7 @@ const GK_SQL_MSG="Günlük Kasa için veritabanı güncellemesi yapılmamış. S
 
 /* 1000'lik sayfalar: ilk sayfa toplam satır sayısını da getirir, kalan sayfalar aynı anda istenir */
 async function gkFetch(table,build,order="id",sel="*"){
-  const page=(from,count)=>{let q=sb.from(table).select(sel,count?{count:"exact"}:undefined);if(build)q=build(q);return q.order(order,{ascending:true}).range(from,from+999)};
+  const page=(from,count)=>{let q=sb.from(table).select(sel,count?{count:"exact"}:undefined);if(build)q=build(q);String(order).split(",").forEach(o=>{q=q.order(o.trim(),{ascending:true})});return q.range(from,from+999)};
   const first=await page(0,true);if(first.error)throw first.error;
   const out=[...first.data];if(first.data.length<1000)return out;
   let from=1000;
@@ -3154,33 +3155,190 @@ function subNav(){
   return`<div class="seg" style="margin-bottom:12px" id="subNav">${g.map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${S.view===v}">${l}</button>`).join("")}</div>`;
 }
 function bindSubNav(){const n=$("#subNav");if(n)n.querySelectorAll("button").forEach(b=>b.onclick=()=>go(b.dataset.v))}
-const YEDEK_TABLES=[["daily_entries","Günlük kasa","created_at"],["kasa_close","Kasa kapanışları","date"],["kasa_start","Kasa başlangıç","area_id"],
-  ["products","Ürünler","madde_kodu"],["product_prices","Alış fiyatları (ABS)","madde_kodu"],["product_list_prices","Liste ve oliz","madde_kodu"],["pos_rates","POS oranları","card"],
-  ["sales_lines","Aylık satış analizi","id"],["daily_log","Değişiklik geçmişi","id"],["areas","Birimler","id"],["profiles","Kullanıcılar","id"],["user_areas","Kullanıcı yetkileri","user_id"],
-  ["accounts","Hesaplar","id"],["arcelik_uploads","Arçelik ekstreleri","id"],["account_openings","Hesap açılışları","account_id"],["txns","Ödeme ve hareketler","id"],["leave_requests","İzin kayıtları","start_date"],["shipments","Sevkiyat kontrolü","ship_date"]];
+const YEDEK_TABLES=[ /* [tablo, Excel sayfa adı = uygulamadaki sayfa adı, sıralama] — menü sırasıyla */
+  ["daily_entries","Günlük Kasa","id"],
+  ["kasa_close","Günlük Kasa - Kapanışlar","area_id,date"],
+  ["kasa_start","Günlük Kasa - Başlangıç","area_id"],
+  ["manual_txns","Günlük İşlem","id"],
+  ["manual_kasa_start","Günlük İşlem - Başlangıç","area_id"],
+  ["txns","Giderler","id"],
+  ["accounts","Giderler - Hesaplar","id"],
+  ["account_openings","Giderler - Hesap Açılışları","account_id"],
+  ["sales_lines","Aylık Satış Analizi","id"],
+  ["ax_sales_detail","Aylık Satış - AX Detay","period,rn"],
+  ["sales_month_status","Aylık Satış - Ay Durumu","period"],
+  ["ax_line_prices","Perakende Raporu - AX Fiyat","recid"],
+  ["shipments","Sevkiyat Kontrolü","id"],
+  ["customer_pay_alerts","Sevkiyat - Ödeme Uyarıları","cust_account"],
+  ["verify_runs","Kontrol","id"],
+  ["arcelik_uploads","Arçelik Ödeme","id"],
+  ["arcelik_lines","Arçelik Ödeme - Ekstre Satır","id"],
+  ["web_prices","Arçelik Fiyatları","code"],
+  ["web_price_history","Arçelik Fiyatları - Geçmiş","id"],
+  ["web_price_snapshots","Arçelik Fiyatları - Dönemler","id"],
+  ["web_price_snapshot_items","Arçelik Fiyatları - Dönem Fiyat","snapshot_id,code"],
+  ["purchase_lines","Alış Fiyatları","key"],
+  ["abs_reports","Alış Fiyatları - ABS Raporları","id"],
+  ["abs_report_items","Alış Fiyatları - ABS Satırları","report_id,madde_kodu"],
+  ["workers","Çalışanlar","id"],
+  ["worker_runs","Çalışanlar - Görev Geçmişi","id"],
+  ["site_orders","Web Siparişleri","id"],
+  ["site_products","Web Siparişleri - Ürünler","id"],
+  ["leave_requests","İzin Takibi","id"],
+  ["prim_rules","Prim Hesaplama - Kurallar","id"],
+  ["rep_aliases","Prim - Temsilci Ad Eşlemesi","alias"],
+  ["profiles","Kullanıcılar","id"],
+  ["user_areas","Kullanıcılar - Mağazaları","user_id,area_id"],
+  ["areas","Mağazalar","id"],
+  ["products","Fiyat & Komisyon - Ürünler","madde_kodu"],
+  ["product_prices","Fiyat & Komisyon - ABS Fiyatı","madde_kodu,valid_from"],
+  ["product_list_prices","Fiyat & Komisyon - Liste Oliz","madde_kodu,valid_from"],
+  ["pos_rates","Fiyat & Komisyon - POS Oranları","card,installments"],
+  ["yedek_log","Yedek - Alınan Yedekler","id"],
+  ["backdate_rules","Geriye Dönük Giriş","section"],
+  ["daily_log","Değişiklik Geçmişi","id"]];
+/* kasa_staging (AX ham aktarım, işlenmiş hâli daily_entries) ve app_secrets (anahtarlar) bilerek dışarıda */
+function yedekZaman(){const d=new Date(),p=n=>String(n).padStart(2,"0");return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}`}
+/* Seçilen yedek klasörü tarayıcıda (IndexedDB) hatırlanır */
+function yedekDB(){return new Promise((ok,no)=>{const r=indexedDB.open("afra-yedek",1);r.onupgradeneeded=()=>r.result.createObjectStore("h");r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function yedekHandle(set){try{const db=await yedekDB();return await new Promise((ok,no)=>{const tx=db.transaction("h",set===undefined?"readonly":"readwrite"),st=tx.objectStore("h");const q=set===undefined?st.get("dir"):st.put(set,"dir");q.onsuccess=()=>ok(set===undefined?q.result:set);q.onerror=()=>no(q.error)})}catch(e){return null}}
+function yedekSon(){try{return localStorage.getItem("afraYedekSon")||""}catch(e){return""}}
 function vYedek(){
+  const son=yedekSon(),fs=!!window.showDirectoryPicker;
   return`<section class="panel"><div class="panel-h"><h2>Yedek</h2></div>
-    <div class="hint">Tüm verileri (günlük kasa, kapanışlar, fiyatlar, satış analizi, değişiklik geçmişi, kullanıcılar) tek bir Excel dosyası olarak indirir. Her tablo ayrı sayfadadır. Haftada bir indirip bilgisayarınızda ve Drive'da saklamanız önerilir. Şifreler dosyada yer almaz.</div>
-    <button class="btn primary" id="yedekBtn" type="button">Tüm verileri Excel olarak indir</button>
-    <div class="hint" id="yedekMsg"></div>
+    <div class="hint">Tek tıkla tam yedek alır ve seçtiğiniz klasörün içinde <b>tarih ve saat adlı yeni bir klasöre</b> (ör. 2026-12-08_18-30) kaydeder:</div>
+    <ul class="hint" style="margin:6px 0 10px 18px">
+      <li><b>Veriler.xlsx</b> — sistemdeki tüm veriler (günlük kasa, Günlük İşlem, giderler, sevkiyat, satış ve fiyat verileri, Arçelik ekstreleri, izinler, kullanıcılar, değişiklik geçmişi); Excel sayfaları uygulamadaki sayfa adlarıyla.</li>
+      <li><b>Veritabani_Kodu.sql</b> — veritabanının içindeki kurallar, fonksiyonlar, tetikleyiciler ve yetkiler.</li>
+      <li><b>Panel_Kodu</b> — sitenin o günkü kodu.</li>
+    </ul>
+    <div class="hint">${fs?`İlk seferde <b>Masaüstü › HESAPSEPETİ.COM › AFRA_Panel_Yedekler</b> klasörünü seçin; sonraki yedeklerde tarayıcı aynı klasörü hatırlar (yalnızca izin sorar).`:`Bu tarayıcı klasöre doğrudan kayıt desteklemiyor; dosyalar İndirilenler klasörüne iner. Chrome veya Edge kullanın.`} Haftada bir alınması önerilir. Şifreler ve sistem anahtarları yedekte yer almaz.</div>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+      <button class="btn primary" id="yedekBtn" type="button">Yedek al</button>
+      ${fs?`<button class="btn" id="yedekKlasor" type="button">Kayıt klasörünü değiştir</button>`:""}
+    </div>
+    <div class="hint" id="yedekMsg" style="margin-top:8px">${son?"Bu bilgisayardaki son yedek: "+esc(son):"Bu bilgisayarda henüz yedek alınmadı."}</div>
+  </section>
+  <section class="panel" style="margin-top:16px"><div class="panel-h"><h2>Telefon bildirimi</h2></div>
+    <div class="hint">AFRA Panel her <b>pazartesi 08:33</b>'te yöneticilere "Yedek alma günü" bildirimi gönderir; bildirimde son yedeğin tarihi yazar. Bildirimi almak istediğiniz her telefonda ve bilgisayarda bir kez <b>Bildirimleri aç</b>'a basın.</div>
+    <div class="hint" id="pushNot" style="margin-top:8px"></div>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+      <button class="btn primary" id="pushAc" type="button">Bu cihazda bildirimleri aç</button>
+      <button class="btn" id="pushDene" type="button">Deneme bildirimi gönder</button>
+      <button class="btn" id="pushKapat" type="button">Bu cihazda kapat</button>
+    </div>
+    <div class="hint" id="pushMsg" style="margin-top:8px"></div>
   </section>`;
 }
+/* ---------- telefon bildirimi (Web Push) ---------- */
+const PUSH_FN=()=>CFG.SUPABASE_URL+"/functions/v1/bildirim";
+function pushIOS(){return/iPhone|iPad|iPod/.test(navigator.userAgent)}
+function pushStandalone(){return matchMedia("(display-mode: standalone)").matches||navigator.standalone===true}
+function pushDestek(){return"serviceWorker"in navigator&&"PushManager"in window&&"Notification"in window}
+function b64u(s){const p="=".repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(b,c=>c.charCodeAt(0))}
+async function pushAbonelik(){try{const r=await navigator.serviceWorker.getRegistration();return r?await r.pushManager.getSubscription():null}catch(e){return null}}
+async function pushDurum(){
+  const n=$("#pushNot"),ac=$("#pushAc"),dn=$("#pushDene"),kp=$("#pushKapat");if(!n)return;
+  if(pushIOS()&&!pushStandalone()){n.innerHTML="<b>iPhone'da</b> önce paneli ana ekrana ekleyin: Safari'de hesapsepeti.net'i açın → alttaki <b>Paylaş</b> (kare ve yukarı ok) → <b>Ana Ekrana Ekle</b>. Sonra paneli ana ekrandaki simgeden açıp bu sayfaya gelin.";ac.disabled=true;kp.style.display="none";return}
+  if(!pushDestek()){n.textContent="Bu tarayıcı bildirimleri desteklemiyor. Android'de Chrome, bilgisayarda Chrome veya Edge kullanın.";ac.disabled=true;kp.style.display="none";return}
+  if(Notification.permission==="denied"){n.innerHTML="Bu cihazda bildirim izni <b>engellenmiş</b>. Tarayıcı ayarlarından hesapsepeti.net için bildirimlere izin verin (Android: Chrome › ⋮ › Ayarlar › Site ayarları › Bildirimler; iPhone: Ayarlar › Bildirimler › Afra Panel).";ac.disabled=true;kp.style.display="none";return}
+  const sub=await pushAbonelik();
+  let say="";try{const{count}=await sb.from("push_subscriptions").select("id",{count:"exact",head:true});say=` Bildirim açık toplam cihaz: <b>${count||0}</b>.`}catch(e){}
+  if(sub&&Notification.permission==="granted"){n.innerHTML="✓ Bu cihazda bildirimler <b>açık</b>."+say;ac.textContent="Aboneliği yenile";kp.style.display=""}
+  else{n.innerHTML="Bu cihazda bildirimler kapalı."+say;ac.textContent="Bu cihazda bildirimleri aç";kp.style.display="none"}
+}
+async function pushAcFn(){
+  const m=$("#pushMsg");m.textContent="İzin isteniyor…";
+  const izin=await Notification.requestPermission();
+  if(izin!=="granted"){m.textContent="Bildirim izni verilmedi.";pushDurum();return}
+  const reg=await navigator.serviceWorker.register("sw.js");await navigator.serviceWorker.ready;
+  const r=await fetch(PUSH_FN());const{publicKey}=await r.json();if(!publicKey)throw new Error("Bildirim anahtarı alınamadı.");
+  let sub=await reg.pushManager.getSubscription();
+  if(sub&&sub.options&&sub.options.applicationServerKey){const eski=new Uint8Array(sub.options.applicationServerKey),yeni=b64u(publicKey);if(eski.length!==yeni.length||eski.some((x,i)=>x!==yeni[i])){await sub.unsubscribe();sub=null}}
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(publicKey)});
+  const j=sub.toJSON();
+  const{error}=await sb.rpc("push_abone",{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth,p_ua:navigator.userAgent});if(error)throw error;
+  m.textContent="Bildirimler açıldı. Denemek için 'Deneme bildirimi gönder'e basın.";pushDurum();
+}
+async function pushDeneFn(){
+  const m=$("#pushMsg");m.textContent="Gönderiliyor…";
+  const{data:{session}}=await sb.auth.getSession();if(!session)throw new Error("Oturum süresi doldu, tekrar giriş yapın.");
+  const r=await fetch(PUSH_FN(),{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token,apikey:CFG.SUPABASE_ANON_KEY},
+    body:JSON.stringify({to:"me",title:"AFRA Panel — deneme",body:"Bildirimler çalışıyor. Pazartesi yedek hatırlatması bu şekilde gelecek.",url:"./?v=yedek",tag:"deneme"})});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("Hata "+r.status));
+  m.textContent=j.cihaz?`Gönderildi: ${j.gonderildi} / ${j.cihaz} cihaz${j.hata?` (${j.hata} cihazda hata)`:""}${j.silinen?` · ${j.silinen} eski cihaz kaldırıldı`:""}.`:"Bildirimi açık cihazınız yok; önce 'Bu cihazda bildirimleri aç'a basın.";
+}
+async function pushKapatFn(){
+  const m=$("#pushMsg");const sub=await pushAbonelik();
+  if(sub){await sb.from("push_subscriptions").delete().eq("endpoint",sub.endpoint);await sub.unsubscribe()}
+  m.textContent="Bu cihazda bildirimler kapatıldı.";pushDurum();
+}
+function bindPush(){
+  const ac=$("#pushAc");if(!ac)return;
+  const sar=(f,b)=>async()=>{b.disabled=true;try{await f()}catch(e){$("#pushMsg").textContent="Hata: "+errMsg(e)}b.disabled=false};
+  ac.onclick=sar(pushAcFn,ac);$("#pushDene").onclick=sar(pushDeneFn,$("#pushDene"));$("#pushKapat").onclick=sar(pushKapatFn,$("#pushKapat"));
+  pushDurum();
+}
+async function yedekKlasorSec(){const h=await showDirectoryPicker({id:"afra-yedek",mode:"readwrite"});await yedekHandle(h);return h}
 function bindYedek(){
+  bindPush();
   const b=$("#yedekBtn");if(!b)return;
+  const kb=$("#yedekKlasor");if(kb)kb.onclick=async()=>{try{const h=await yedekKlasorSec();$("#yedekMsg").textContent="Kayıt klasörü: "+h.name}catch(e){}};
   b.onclick=async()=>{
-    const m=$("#yedekMsg");b.disabled=true;
+    const m=$("#yedekMsg");let dir=null;
+    /* 1) klasör izni — tıklamanın hemen ardından istenmeli */
+    if(window.showDirectoryPicker){
+      try{
+        dir=await yedekHandle();
+        if(dir&&(await dir.requestPermission({mode:"readwrite"}))!=="granted")dir=null;
+        if(!dir)dir=await yedekKlasorSec();
+      }catch(e){if(e&&e.name==="AbortError"){m.textContent="Yedek iptal edildi.";return}dir=null}
+    }
+    b.disabled=true;const zaman=yedekZaman(),basla=new Date();
     try{
-      await loadXLSX();const wb=XLSX.utils.book_new();const sum=[["Tablo","Açıklama","Satır"]];
+      /* 2) veriler */
+      await loadXLSX();const wb=XLSX.utils.book_new();const sum=[["Sayfa","Satır","Veritabanı tablosu"]];let hata=0;
       for(const[t,label,ord]of YEDEK_TABLES){
         m.textContent=label+" okunuyor…";
-        let rows=[];try{rows=await gkFetch(t,null,ord)}catch(e){sum.push([t,label,"okunamadı: "+errMsg(e)]);continue}
-        rows=rows.map(r=>{const o={};Object.entries(r).forEach(([k,v])=>o[k]=v!==null&&typeof v==="object"?JSON.stringify(v):v);return o});
+        let rows=[];try{rows=await gkFetch(t,null,ord)}catch(e){sum.push([label,"okunamadı: "+errMsg(e),t]);hata++;continue}
+        rows=rows.map(r=>{const o={};Object.entries(r).forEach(([k,v])=>{v=v!==null&&typeof v==="object"?JSON.stringify(v):v;if(typeof v==="string"&&v.length>32000)v=v.slice(0,32000)+" …(kesildi)";o[k]=v});return o});
         const ws=rows.length?XLSX.utils.json_to_sheet(rows):XLSX.utils.aoa_to_sheet([["(boş)"]]);
-        XLSX.utils.book_append_sheet(wb,ws,t.slice(0,31));sum.push([t,label,rows.length]);
+        XLSX.utils.book_append_sheet(wb,ws,label.slice(0,31));sum.push([label,rows.length,t]);
       }
-      const s=XLSX.utils.aoa_to_sheet([["Afra Finans yedeği",new Date().toLocaleString("tr-TR")],[],...sum]);s["!cols"]=[{wch:22},{wch:26},{wch:10}];
+      const kim=S.profile?.full_name||S.profile?.username||"";
+      const s=XLSX.utils.aoa_to_sheet([["AFRA Panel yedeği",basla.toLocaleString("tr-TR")],["Alan",kim],[],...sum]);s["!cols"]=[{wch:34},{wch:12},{wch:26}];
       XLSX.utils.book_append_sheet(wb,s,"Özet");wb.SheetNames.unshift(wb.SheetNames.pop());
-      XLSX.writeFile(wb,`Afra_Finans_Yedek_${TODAY}.xlsx`);/* yedek: geri yükleme için düz */m.textContent="Yedek indirildi ("+sum.slice(1).reduce((a,r)=>a+(+r[2]||0),0).toLocaleString("tr-TR")+" satır).";
+      const xlsx=new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})]);
+      /* 3) veritabanı kodu */
+      m.textContent="Veritabanı kodu okunuyor…";let sql="",sqlHata="";
+      {const{data,error}=await sb.rpc("yedek_sema");if(error)sqlHata=errMsg(error);else sql=data||""}
+      /* 4) panel kodu */
+      m.textContent="Panel kodu okunuyor…";const kod=[];
+      for(const f of["index.html","sw.js","manifest.webmanifest","ofis3d.js"]){try{const r=await fetch(f+"?yedek="+Date.now(),{cache:"no-store"});if(r.ok)kod.push([f,await r.blob()])}catch(e){}}
+      const top=sum.slice(1).reduce((a,r)=>a+(+r[1]||0),0);
+      const bilgi=[`AFRA Panel yedeği`,`Tarih: ${basla.toLocaleString("tr-TR")}`,`Alan: ${kim}`,`Adres: ${location.host}`,``,
+        `Veriler.xlsx: ${YEDEK_TABLES.length-hata} tablo, ${top.toLocaleString("tr-TR")} satır${hata?` (${hata} tablo okunamadı)`:""}`,
+        `Veritabani_Kodu.sql: ${sql?Math.round(sql.length/1024)+" KB":"ALINAMADI — "+sqlHata}`,`Panel_Kodu: ${kod.map(k=>k[0]).join(", ")||"alınamadı"}`,``,
+        `Sayfalar:`,...sum.slice(1).map(r=>`  ${r[0]}: ${r[1]}`),``,
+        `Yedekte olmayanlar: kasa_staging (AX ham aktarım verisi; işlenmiş hâli daily_entries'te), app_secrets (sistem anahtarları), kullanıcı şifreleri.`].join("\r\n");
+      /* 5) kaydet */
+      m.textContent="Kaydediliyor…";
+      if(dir){
+        const d=await dir.getDirectoryHandle(zaman,{create:true});
+        const yaz=async(h,ad,blob)=>{const f=await h.getFileHandle(ad,{create:true});const w=await f.createWritable();await w.write(blob);await w.close()};
+        await yaz(d,"Veriler.xlsx",xlsx);
+        if(sql)await yaz(d,"Veritabani_Kodu.sql",new Blob([sql],{type:"text/plain"}));
+        if(kod.length){const kd=await d.getDirectoryHandle("Panel_Kodu",{create:true});for(const[f,bl]of kod)await yaz(kd,f,bl)}
+        await yaz(d,"Yedek_Bilgisi.txt",new Blob(["﻿"+bilgi],{type:"text/plain"}));
+      }else{
+        const indir=(ad,blob)=>{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=ad;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)};
+        indir(`AFRA_Panel_Yedek_${zaman}_Veriler.xlsx`,xlsx);
+        if(sql)indir(`AFRA_Panel_Yedek_${zaman}_Veritabani_Kodu.sql`,new Blob([sql],{type:"text/plain"}));
+      }
+      const ozet=basla.toLocaleString("tr-TR")+" — "+(YEDEK_TABLES.length-hata)+" tablo, "+top.toLocaleString("tr-TR")+" satır";
+      try{localStorage.setItem("afraYedekSon",ozet)}catch(e){}
+      try{await sb.from("yedek_log").insert({user_id:S.me.id,user_name:kim,sayfa:YEDEK_TABLES.length-hata,satir:top,sql_kb:sql?Math.round(sql.length/1024):null,not_:dir?dir.name+" › "+zaman:"indirildi"})}catch(e){}
+      m.textContent=(dir?`Kaydedildi: ${dir.name} › ${zaman}`:"İndirildi")+" · "+ozet+(hata||!sql?" · Dikkat: "+[hata?hata+" tablo okunamadı":"",!sql?"veritabanı kodu alınamadı":""].filter(Boolean).join(", ")+" (Yedek_Bilgisi.txt)":"")+".";
     }catch(e){m.textContent="Hata: "+errMsg(e)}
     b.disabled=false;
   };
