@@ -4333,13 +4333,13 @@ function vWebFiyat(){
       ${P?`<label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="wfChg" ${WF.chg?"checked":""} style="width:auto;margin:0;flex:none;padding:0"> Sadece önceki döneme göre değişenler</label>`:""}
     </div>
     <div class="hint">${fmt0.format(L.length)} ürün${L.length>WF.limit?` · ilk ${WF.limit} gösteriliyor, aramayı daraltın`:""}. Üstü çizili = sitedeki liste fiyatı, oliz'li fiyat = sitede satışta olan fiyat.</div>
-    <div class="tbl-wrap"><table style="min-width:860px"><thead><tr><th>Arama adı</th><th>Ürün</th><th>Kategori</th><th class="r">Üstü çizili</th><th class="r">Oliz'li fiyat</th><th class="r">İndirim</th>${P?`<th class="r">${esc(wfSnapLabel(P.snap))}</th>`:""}<th>Madde kodu</th></tr></thead><tbody>
+    <div class="tbl-wrap"><table style="min-width:860px"><thead><tr><th>Madde kodu</th><th>Arama adı</th><th>Ürün</th><th>Kategori</th><th class="r">Üstü çizili</th><th class="r">Oliz'li fiyat</th><th class="r">İndirim</th>${P?`<th class="r">${esc(wfSnapLabel(P.snap))}</th>`:""}</tr></thead><tbody>
     ${L.slice(0,WF.limit).map(r=>{const d=r.list_price&&r.sale_price<r.list_price?r.list_price-r.sale_price:0;
       let pc="";if(P){const o=P.m.get(r.code);if(!o)pc='<span class="chip xfer">Yeni</span>';else if(o.sale_price===r.sale_price)pc=`<span class="muted">${TL(o.sale_price)}</span>`;else{const df=r.sale_price-o.sale_price;pc=`${TL(o.sale_price)} <span class="chip ${df>0?"out":"in"}">${df>0?"+":"−"}${TL(Math.abs(df))}</span>`}}
-      return`<tr><td><b style="font-weight:600">${esc(r.search_name)}</b></td><td style="white-space:normal;max-width:340px">${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:inherit">${esc(r.title||"")}</a>`:esc(r.title||"")}</td>
+      return`<tr><td class="num muted" style="font-size:12px">${esc(r.code)}</td><td><b style="font-weight:600">${esc(r.search_name)}</b></td><td style="white-space:normal;max-width:340px">${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:inherit">${esc(r.title||"")}</a>`:esc(r.title||"")}</td>
         <td class="muted" style="font-size:12px">${esc((r.category||"").split("/").slice(1).join(" › ")||r.category||"")}</td>
         <td class="r num">${d?`<s class="muted">${TL(r.list_price)}</s>`:TL(r.list_price)}</td><td class="r num"><b>${TL(r.sale_price)}</b></td>
-        <td class="r num">${d?`<span class="chip in">−${TL(d)} · %${fmt0.format(d/r.list_price*100)}</span>`:'<span class="muted">—</span>'}</td>${P?`<td class="r num">${pc}</td>`:""}<td class="num muted" style="font-size:12px">${esc(r.code)}</td></tr>`}).join("")||`<tr><td colspan="${P?8:7}" class="muted">Eşleşen ürün yok.</td></tr>`}
+        <td class="r num">${d?`<span class="chip in">−${TL(d)} · %${fmt0.format(d/r.list_price*100)}</span>`:'<span class="muted">—</span>'}</td>${P?`<td class="r num">${pc}</td>`:""}</tr>`}).join("")||`<tr><td colspan="${P?8:7}" class="muted">Eşleşen ürün yok.</td></tr>`}
     </tbody></table></div>
     ${L.length>WF.limit?`<div><button class="btn sm" id="wfMore" type="button">${WF.limit} ürün daha göster</button></div>`:""}
   </section>`;
@@ -4352,8 +4352,8 @@ function bindWebFiyat(){
   document.querySelectorAll("[data-wfs]").forEach(b=>b.onclick=()=>wfSelect(+b.dataset.wfs));
   document.querySelectorAll("[data-wfm]").forEach(b=>b.onclick=()=>{const m=b.dataset.wfm,x=WF.snaps.filter(y=>y.period===m).find(y=>y.status==="tamam")||WF.snaps.find(y=>y.period===m);if(x)wfSelect(x.id)});const m=$("#wfMore");if(m)m.onclick=()=>{WF.limit+=200;render()};
   const x=$("#wfXlsx");if(x)x.onclick=async()=>{await loadXLSX();const L=wfFiltered();
-    const aoa=[["Arama adı","Ürün","Kategori","Üstü çizili fiyat","Oliz'li fiyat","İndirim TL","İndirim %","Madde kodu","Bağlantı"],...L.map(r=>{const dd=r.list_price&&r.sale_price<r.list_price?r.list_price-r.sale_price:0;return[r.search_name,r.title,r.category,r.list_price,r.sale_price,dd,dd?Math.round(dd/r.list_price*1000)/10:0,r.code,r.url]})];
-    const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[16,48,36,14,14,12,10,14,40].map(w=>({wch:w}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Arçelik Fiyatları");afraWrite(wb,`Arcelik_Site_Fiyatlari_${(()=>{const c=(WF.snaps||[]).find(x=>x.id===WF.sel);return c?c.period+"_"+c.half+"donem":TODAY})()}.xlsx`,{title:"Arçelik Site Fiyatları"})};
+    const aoa=[["Madde kodu","Arama adı","Ürün","Kategori","Üstü çizili fiyat","Oliz'li fiyat","İndirim TL","İndirim %","Bağlantı"],...L.map(r=>{const dd=r.list_price&&r.sale_price<r.list_price?r.list_price-r.sale_price:0;return[r.code,r.search_name,r.title,r.category,r.list_price,r.sale_price,dd,dd?Math.round(dd/r.list_price*1000)/10:0,r.url]})];
+    const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[14,16,48,36,14,14,12,10,40].map(w=>({wch:w}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Arçelik Fiyatları");afraWrite(wb,`Arcelik_Site_Fiyatlari_${(()=>{const c=(WF.snaps||[]).find(x=>x.id===WF.sel);return c?c.period+"_"+c.half+"donem":TODAY})()}.xlsx`,{title:"Arçelik Site Fiyatları"})};
 }
 
 
