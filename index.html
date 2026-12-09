@@ -2751,7 +2751,7 @@ async function grLoad(){
   try{
     GR.rows=await kasaSalesLines(GR.from,GR.to,GR.area,true);GR.key=key;
   }catch(e){GR.err=e._msg?e.message:errMsg(e)}
-  GR.loading=false;if(S.view==="grapor")render();
+  GR.loading=false;if(S.view==="grapor"||S.view==="prapor")render();
 }
 /* Günlük Kasa'daki satış ve iptallerden, satış tarihindeki fiyatlarla maliyet/kâr satırları (Günlük Rapor ve Satış Analizi ortak) */
 async function kasaSalesLines(from,to,area,site){
