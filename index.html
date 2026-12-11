@@ -4412,7 +4412,7 @@ function vIslem(){
   const perArea=multi?areas.map(a=>{const t=mtSums(L.filter(r=>r.area_id===a.id));return`<tr><td>${esc(a.name)}</td><td class="r num">${TL(t.SATIŞ)}</td><td class="r num">${TL(t.İPTAL)}</td><td class="r num"><b>${TL(t.net)}</b></td><td class="r num">${TL(t.TAHSİLAT)}</td><td class="r num">${TL(t.GİDER)}</td><td class="r num">${TL(t.nakit)}</td><td class="r num">${TL(t.kom)}</td><td class="r num">${t.n}</td></tr>`}).join(""):"";
   const tm=r=>new Date(r.created_at).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"});
   const rows=L.map(r=>{const k=MT_KL[r.kind]||[r.kind,r.kind,""];const sg=mtSign(r);
-    return`<tr><td class="num">${MT.mode==="ay"?dTR(r.date)+" ":""}${tm(r)}</td><td><span class="chip ${k[2]}">${k[1]}</span></td>${multi?`<td>${esc(areaName(r.area_id).replace(" Mağaza",""))}</td>`:""}
+    return`<tr><td class="num">${MT.mode==="ay"?dTR(r.date)+" ":""}${tm(r)}</td><td><span class="chip ${k[2]}">${k[1]}</span>${r.kind==="GİDER"?`<div class="muted" style="font-size:11px">${gdSinif(r).tur==="sabit"?"Sabit":"Değişken"}</div>`:""}</td>${multi?`<td>${esc(areaName(r.area_id).replace(" Mağaza",""))}</td>`:""}
       <td class="mt-cut" title="${esc(r.customer||"")}">${esc(r.customer||"")}</td><td style="font-size:12px">${esc(mtCardTxt(r))}</td>
       <td class="r num ${sg*r.amount<0?"neg":""}"><b>${sg*r.amount<0?"−":""}${TL(Math.abs(r.amount))}</b></td><td class="r num" style="font-size:12px">${mtIsCard(r.pay)&&r.rate==null?'<span class="chip warn" title="Bu kart/taksit için oran tanımlı değil">oran yok</span>':r.commission?`${sg<0?"−":""}${TL(r.commission)}<div class="muted">%${String(+r.rate).replace(".",",")}</div>`:"—"}</td><td class="mt-cut mt-note" title="${esc(r.note||"")}">${esc(r.note||"")}</td>
       <td style="font-size:12px" title="${esc(r.created_by_name)}${r.updated_by_name?" · düzenleyen: "+esc(r.updated_by_name):""}"><b style="font-weight:600">${esc(r.created_by_name)}</b>${r.updated_by_name?' <span class="muted">✎</span>':""}</td>
@@ -4450,13 +4450,15 @@ function mtPayPanel(L){const S0=L.filter(r=>r.kind==="SATIŞ"||r.kind==="İPTAL"
 function mtForm(r){
   const areas=mtAreas(),isNew=!r;r=r||{kind:"SATIŞ",area_id:MT.area||(areas[0]||{}).id,date:MT.mode==="gun"&&MT.date>=(bdMin("gunluk_islem")||"")?MT.date:TODAY,qty:1,pay:"Nakit"};
   let kind=r.kind;
+  const okT=v=>v==="sabit"||v==="degisken";let gtur=okT(r.gider_turu)?r.gider_turu:null,gMan=!isNew&&okT(r.gider_turu);
   const body=()=>`<h3>${isNew?"Yeni işlem":"İşlemi düzenle"}</h3>
     <div class="typepick" id="mtKind" style="margin-bottom:12px">${MT_KIND.map(([k,l])=>`<button type="button" data-k="${k}" data-v="${k==="SATIŞ"||k==="KASA GİRİŞ"?"gelir":k==="TAHSİLAT"?"transfer":"gider"}" aria-pressed="${kind===k}">${l}</button>`).join("")}</div>
     <div class="fgrid">
       <div class="field"><label for="mt-area">Mağaza</label><select id="mt-area">${areas.map(a=>`<option value="${a.id}" ${a.id===r.area_id?"selected":""}>${esc(a.name)}</option>`).join("")}</select></div>
       <div class="field"><label for="mt-date">Tarih</label><input id="mt-date" type="date" value="${r.date}" ${S.isAdmin?"":`${bdMin("gunluk_islem")?`min="${bdMin("gunluk_islem")}" `:""}max="${TODAY}"`}>${bdHint("gunluk_islem")}</div>
       <div class="field full"><label for="mt-cust">${kind==="GİDER"?"Açıklama (ne için)":MT_CASHONLY.has(kind)?"Açıklama":"Müşteri adı"}</label><input id="mt-cust" value="${esc(r.customer||"")}" placeholder="${kind==="GİDER"?"Kargo, temizlik, yemek…":kind==="KASA ÇIKIŞ"?"Bankaya yatırıldı, merkeze teslim…":kind==="KASA GİRİŞ"?"Bozuk para, merkezden gelen…":"Ad soyad"}"></div>
-      ${kind==="GİDER"?`<div class="field full"><label for="mt-cat">Gider kategorisi</label><select id="mt-cat">${gdCats().map(c=>`<option ${c===(r.category||"Diğer Gider")?"selected":""}>${esc(c)}</option>`).join("")}</select><div class="hint">Bu gider otomatik olarak <b>Giderler</b> sekmesine de yazılır.</div></div>`:""}
+      ${kind==="GİDER"?`<div class="field full"><label for="mt-cat">Gider kategorisi</label><select id="mt-cat">${gdCats().map(c=>`<option ${c===(r.category||"Diğer Gider")?"selected":""}>${esc(c)}</option>`).join("")}</select><div class="hint">Bu gider otomatik olarak <b>Giderler</b> sekmesine de yazılır.</div></div>
+      <div class="field full"><label>Gider türü</label><div class="typepick" id="mtTur">${GD_TUR.map(([v])=>`<button type="button" data-t="${v}" data-v="${v==="sabit"?"transfer":"gider"}" aria-pressed="${gtur===v}">${GD_TURL[v]}</button>`).join("")}</div><div class="hint" id="mtTurHint"></div></div>`:""}
       <div class="field"><label for="mt-amt">Tutar (₺)</label><input id="mt-amt" inputmode="text" value="${r.amount!=null?String(r.amount).replace(".",","):""}" placeholder="${kind==="İPTAL"||kind==="SATIŞ"?"0,00":"0,00 (eksi için -)"}">${kind==="İPTAL"?'<div class="hint">İptal tutarı <b>artı</b> girilir; satıştan otomatik düşülür. Yanlış girdiğiniz bir kaydı düzeltmek için ters kayıt girmeyin, o kaydı açıp <b>Düzenle</b> veya <b>Sil</b>.</div>':""}</div>
       <div class="field" ${MT_CASHONLY.has(kind)?"hidden":""}><label for="mt-pay">Ödeme</label><select id="mt-pay">${(MT_CASHONLY.has(kind)?["Nakit"]:MT_PAY).map(x=>`<option ${x===r.pay?"selected":""}>${x}</option>`).join("")}</select></div>
       <div class="field" data-kk ${mtIsCard(r.pay)?"":"hidden"}><label for="mt-card">Kart</label><select id="mt-card"><option value="">Kart seçin</option>${mtBanks().map(c=>`<option ${c===r.card?"selected":""}>${esc(c)}</option>`).join("")}</select></div>
@@ -4480,22 +4482,24 @@ function mtForm(r){
         :`Komisyon: <b>%${String(rt).replace(".",",")}</b> → <b>${isFinite(a)&&a?TL(Math.round(a*rt)/100):"—"}</b>${isFinite(a)&&a?` · kalan ${TL(a-Math.round(a*rt)/100)}`:""}`};
     $("#mt-pay").onchange=kkSync;$("#mt-card").onchange=()=>{$("#mt-inst").value="";keep.inst="";kkSync()};$("#mt-inst").onchange=kom;$("#mt-amt").oninput=kom;kkSync();
     $("#mtKind").querySelectorAll("button").forEach(b=>b.onclick=()=>{kind=b.dataset.k;draw()});
+    if(kind==="GİDER")gdTurBind("#mtTur","#mtTurHint",()=>({customer:$("#mt-cust").value,note:$("#mt-note").value,category:""}),["#mt-cust","#mt-note"],gtur,gMan,(v,m)=>{gtur=v;gMan=m});
     const save=async again=>{
       const amt=parseAmt($("#mt-amt").value),cust=$("#mt-cust").value.trim(),note=$("#mt-note").value.trim();
       if(!isFinite(amt)||amt===0)return toast("Tutarı girin.");
       if(amt<0&&(kind==="İPTAL"||kind==="SATIŞ"))return toast(kind==="İPTAL"?"İptal tutarı artı girilir (eksi işareti koymayın); satıştan otomatik düşülür. Yanlış bir kaydı geri almak için o kaydı Düzenle veya Sil.":"Satış tutarı eksi olamaz. İptal için türü \"İptal\" seçip tutarı artı girin; yanlış bir kaydı geri almak için o kaydı Düzenle veya Sil.");
       if(kind==="GİDER"&&!cust)return toast("Giderin ne için olduğunu yazın.");
+      if(kind==="GİDER"&&!gtur)return toast("Gider türünü seçin: Sabit gider ya da Değişken gider.");
       if(MT_CASHONLY.has(kind)&&!cust)return toast("Kasa hareketi için açıklama yazın.");
       if(kind==="İPTAL"&&!note)return toast("İptal için sebep (not) yazın.");
       const pay=$("#mt-pay").value,kk=mtIsCard(pay),card=kk?$("#mt-card").value:null,inst=kk?+$("#mt-inst").value||null:null;
       if(kk&&(!card||!inst))return toast("Kart (banka) ve taksit seçin.");
-      const row={kind,area_id:$("#mt-area").value,date:$("#mt-date").value||TODAY,customer:cust||null,amount:amt,pay,card,installments:inst,note:note||null,category:kind==="GİDER"?($("#mt-cat")?.value||"Diğer Gider"):null};
+      const row={kind,area_id:$("#mt-area").value,date:$("#mt-date").value||TODAY,customer:cust||null,amount:amt,pay,card,installments:inst,note:note||null,category:kind==="GİDER"?($("#mt-cat")?.value||"Diğer Gider"):null,gider_turu:kind==="GİDER"?gtur:null};
       const btns=document.querySelectorAll("#mtForm button");btns.forEach(b=>b.disabled=true);
       const{error}=isNew?await sb.from("manual_txns").insert(row):await sb.from("manual_txns").update(row).eq("id",r.id);
       if(error){btns.forEach(b=>b.disabled=false);return toast(errMsg(error))}
       toast(isNew?"İşlem kaydedildi":"İşlem güncellendi");MT.key=null;if(kind==="GİDER"||r.kind==="GİDER")reloadTxns();
-      if(again){r={...r,customer:null,amount:null,note:null,category:row.category,area_id:row.area_id,date:row.date,pay:row.pay,card:row.card,installments:row.installments};
-        ["#mt-cust","#mt-amt","#mt-note"].forEach(x=>{if($(x))$(x).value=""});kom();btns.forEach(b=>b.disabled=false);$("#mt-cust").focus();mtLoad();return}
+      if(again){gtur=null;gMan=false;r={...r,customer:null,amount:null,note:null,category:row.category,area_id:row.area_id,date:row.date,pay:row.pay,card:row.card,installments:row.installments};
+        ["#mt-cust","#mt-amt","#mt-note"].forEach(x=>{if($(x))$(x).value=""});if(kind==="GİDER"){draw();mtLoad();return}kom();btns.forEach(b=>b.disabled=false);$("#mt-cust").focus();mtLoad();return}
       closeModal();mtLoad()};
     $("#mtForm").onsubmit=e=>{e.preventDefault();save(false)};
     const sn=$("#mtSaveNew");if(sn)sn.onclick=()=>save(true);
@@ -4696,13 +4700,61 @@ function bindAlis(){
     const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[14,36,14,14,12,12,12,12,10,12,10].map(w=>({wch:w}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Alış "+rep.period);afraWrite(wb,`Alis_Fiyatlari_${rep.period}.xlsx`,{title:"Alış Fiyatları · "+rep.period})};
 }
 
+/* === GİDER TÜRÜ: SABİT / DEĞİŞKEN ===
+   HASAN'ın aylık gider Excel'indeki ayrım. Tür, açıklamadaki kelimelerden otomatik bulunur
+   (ilk eşleşen kural kazanır); kayıtta gider_turu seçilmişse o geçerlidir.
+   Hiçbir kurala uymayan gider "Değişken · Diğer" sayılır. */
+const GD_TUR=[["sabit","Sabit giderler"],["degisken","Değişken giderler"]];
+const GD_TURL={sabit:"Sabit gider",degisken:"Değişken gider"};
+const GD_KURAL=[
+  ["HHG","sabit",/\bhhg\b/],
+  ["İkram","degisken",/ikram|\bcay\b|kahve|pasta|dogum gunu|misafir/],
+  ["Kira","sabit",/\bkira\b|\bkirasi\b/],
+  ["Personel Maaş","sabit",/maas|avans|\bprim\b|\bprimi\b/],
+  ["SGK / Vergi","sabit",/\bsgk\b|vergi|stopaj|muhtasar/],
+  ["Kredi Taksidi","sabit",/kredi taksit/],
+  ["Multinet","sabit",/multinet/],
+  ["Personel Yemek","sabit",/yemek|yemegi/],
+  ["Kırtasiye","sabit",/kirtas|kirktas|toner|\bzarf\b|para bandi/],
+  ["Market-Toptan Alış","sabit",/toptan/],
+  ["Damacana Su","sabit",/damacana|hamidiye|\b19 ?lt\b/],
+  ["Temizlik","sabit",/temizlik|melek senay/],
+  ["Elektrik","sabit",/\belektrik\b|\bbedas\b|\bck enerji/],
+  ["Doğalgaz","sabit",/dogalgaz|igdas/],
+  ["Su","sabit",/\bsu\b|\biski\b/],
+  ["Telefon","sabit",/telefon|turkcell|vodafone/],
+  ["İnternet","sabit",/internet|superonline|ttnet|turknet/],
+  ["Mali Müşavir","sabit",/musavir|muhasebe/],
+  ["Bilgi İşlem","sabit",/bilgi islem/],
+  ["Nakliye","sabit",/nakliy|nakliye/],
+  ["Koku Hizmeti","sabit",/\bkoku\b/],
+  ["Depo","sabit",/\bdepo\b/],
+  ["Asansör Bakım","sabit",/asansor/],
+  ["Kargo","degisken",/kargo/],
+  ["Poşet / Ambalaj","degisken",/poset|ambalaj/]
+];
+/* Kategori seçilmişse (Giderler'den girilenler) kuralda bulunamayanlar için kategoriye bakılır */
+const GD_KAT={"Kira":["Kira","sabit"],"Personel Maaş":["Personel Maaş","sabit"],"SGK / Vergi":["SGK / Vergi","sabit"],"Kredi Taksidi":["Kredi Taksidi","sabit"],
+  "Elektrik-Su-Doğalgaz":["Elektrik-Su-Doğalgaz","sabit"],"Nakliye / Sevkiyat":["Nakliye","sabit"],"Pazarlama":["Pazarlama","degisken"],
+  "Banka / POS Komisyonu":["Banka / POS Komisyonu","degisken"],"Arçelik Mal Alımı":["Arçelik Mal Alımı","degisken"]};
+/* Gider değil, kasadan bankaya/cariye çıkış gibi görünenler (uyarı için; hesaplar değişmez) */
+const GD_KASA_RE=/hesab\w* (para )?yatir|yatirilan|carisine|cari cikis|bankaya yatir/;
+const gdText=t=>String((t.customer?t.customer+" · ":"")+(t.note||"")).replace(/ · Günlük İşlem: .*$/,"")+(t.party?" · "+t.party:"");
+function gdBul(text,cat){const k=svKey(text);
+  for(const[kalem,tur,re]of GD_KURAL)if(re.test(k))return{kalem,tur};
+  if(cat&&GD_KAT[cat]){const[kalem,tur]=GD_KAT[cat];return{kalem,tur}}
+  return{kalem:"Diğer",tur:"degisken"}}
+/* t: txns satırı (note, party, category, gider_turu) → {tur, kalem, oto, kasa} */
+function gdSinif(t){const r=gdBul(gdText(t),t.category);const oto=!(t.gider_turu==="sabit"||t.gider_turu==="degisken");
+  return{tur:oto?r.tur:t.gider_turu,kalem:r.kalem,oto,kasa:GD_KASA_RE.test(svKey(gdText(t)))}}
+
 /* === GİDERLER (txns tablosu, type='gider') ===
    Kira, maaş, fatura gibi ödemeler buradan girilir. Ödenmiş giderler Aylık Satış Analizi'ndeki
    mağaza kâr/zarar hesabına düşer; mağazası seçilmeyen (ortak) giderler mağazalara eşit bölünür.
    "Arçelik Mal Alımı" kâr hesabına girmez; ürün maliyeti zaten ABS fiyatının içindedir. */
 const GD_PAY=[["N","Nakit"],["EFT","Havale / EFT"],["KK","Kredi Kartı"],["CS","Çek / Senet"]];
 const GD_PAYL=Object.fromEntries(GD_PAY);
-const GD={month:null,area:"",cat:"",st:"",q:""};
+const GD={month:null,area:"",cat:"",st:"",q:"",tur:"sabit"};
 const gdMonth=()=>GD.month||(GD.month=TODAY.slice(0,7));
 const gdAll=()=>(S.txns||[]).filter(t=>t.type==="gider");
 const gdOf=m=>gdAll().filter(t=>String(t.date).slice(0,7)===m);
@@ -4711,26 +4763,31 @@ const gdAreaName=id=>id?areaName(id):"Ortak (bölünür)";
 function gdMonthOpts(){const out=[];let d=parse(TODAY.slice(0,7)+"-01");
   for(let i=0;i<15;i++){const ym=d.getFullYear()+"-"+pad(d.getMonth()+1);out.push(`<option value="${ym}" ${ym===gdMonth()?"selected":""}>${ymLabel(ym)}</option>`);d=new Date(d.getFullYear(),d.getMonth()-1,1)}
   return out.join("")}
-function gdRows(){
+function gdRows(tur){
   const q=svKey(GD.q);let L=gdOf(gdMonth());
+  if(tur)L=L.filter(t=>gdSinif(t).tur===tur);
   if(GD.area)L=L.filter(t=>GD.area==="ortak"?!t.area_id:t.area_id===GD.area);
   if(GD.cat)L=L.filter(t=>(t.category||"")===GD.cat);
   if(GD.st)L=L.filter(t=>GD.st==="odendi"?t.status==="odendi":t.status!=="odendi");
-  if(q)L=L.filter(t=>svKey([t.party,t.note,t.category,gdAreaName(t.area_id)].join(" ")).includes(q));
+  if(q)L=L.filter(t=>svKey([t.party,t.note,t.category,gdSinif(t).kalem,gdAreaName(t.area_id)].join(" ")).includes(q));
   return L.sort((a,b)=>String(b.date).localeCompare(String(a.date))||b.amount-a.amount);
 }
+/* Mağaza × gider adı özeti (HASAN'ın aylık gider özet raporu gibi) */
+function gdOzet(L){const cols=[...S.areas.map(a=>a.id).filter(id=>L.some(t=>t.area_id===id)),...(L.some(t=>!t.area_id)?["ortak"]:[])];
+  const K={};L.forEach(t=>{const k=gdSinif(t).kalem,c=t.area_id||"ortak";const x=K[k]=K[k]||{n:0,tot:0};x.n++;x.tot+=t.amount;x[c]=(x[c]||0)+t.amount});
+  const rows=Object.entries(K).sort((a,b)=>a[0]==="Diğer"?1:b[0]==="Diğer"?-1:b[1].tot-a[1].tot);
+  return{cols,rows,colTot:c=>L.filter(t=>(t.area_id||"ortak")===c).reduce((s,t)=>s+t.amount,0)}}
 function vGider(){
-  const m=gdMonth(),all=gdOf(m),L=gdRows();
+  const m=gdMonth(),all=gdOf(m),tur=GD.tur==="degisken"?"degisken":"sabit",L=gdRows(tur);
   const odendi=all.filter(t=>t.status==="odendi"),bekl=all.filter(t=>t.status!=="odendi");
   const sum=A=>A.reduce((s,t)=>s+t.amount,0);
   const karDisi=odendi.filter(t=>EXCLUDED_CATS.includes(t.category));
   const prev=gdOf(prevYm(m)),rec=prev.filter(t=>t.recurring),recNew=rec.filter(t=>!all.some(x=>x.category===t.category&&(x.party||"")===(t.party||"")&&x.area_id===t.area_id));
-  const byArea={};all.forEach(t=>{const k=t.area_id||"ortak";const x=byArea[k]=byArea[k]||{o:0,b:0,n:0};x.n++;x[t.status==="odendi"?"o":"b"]+=t.amount});
-  const byCat={};all.forEach(t=>{const c=t.category||"Diğer Gider";const x=byCat[c]=byCat[c]||{o:0,b:0,n:0};x.n++;x[t.status==="odendi"?"o":"b"]+=t.amount});
-  const cats=Object.entries(byCat).sort((a,b)=>(b[1].o+b[1].b)-(a[1].o+a[1].b));
-  const mx=cats.length?cats[0][1].o+cats[0][1].b:0;
+  const byTur={sabit:all.filter(t=>gdSinif(t).tur==="sabit"),degisken:all.filter(t=>gdSinif(t).tur==="degisken")};
+  const T=byTur[tur],oz=gdOzet(T),kasa=all.filter(t=>gdSinif(t).kasa);
   const prevTot=sum(prev.filter(t=>t.status==="odendi")),d=prevTot?(sum(odendi)-prevTot)/prevTot:null;
   const W=S.isAdmin||can("gider");
+  const colName=c=>c==="ortak"?"Ortak":esc(areaName(c).replace(/ Mağaza$/,""));
   return`<section class="panel">
     <div class="panel-h"><div><h2>Giderler · ${ymLabel(m)}</h2><div class="hint">Ödenmiş giderler Aylık Satış Analizi'ndeki mağaza kâr/zarar hesabına düşer. Mağazası seçilmeyenler ortak sayılır ve mağazalara eşit bölünür. Günlük İşlem'de girilen giderler buraya otomatik gelir.</div></div>
       <div class="filters">
@@ -4741,38 +4798,39 @@ function vGider(){
       </div></div>
     <section class="kpis">
       <div class="kpi"><label>Ödenen</label><div class="v num">${TL(sum(odendi))}</div><div class="s">${fmt0.format(odendi.length)} kayıt${d==null?"":` · <span class="${d>0?"neg":"pos"}">${d>0?"▲":"▼"} %${fmt0.format(Math.abs(d*100))}</span> önceki aya göre`}</div></div>
-      <div class="kpi"><label>Bekleyen ödeme</label><div class="v num ${bekl.length?"neg":""}">${TL(sum(bekl))}</div><div class="s">${bekl.length?fmt0.format(bekl.length)+" kayıt · vadesi gelince ödendi işaretleyin":"Bekleyen yok"}</div></div>
-      <div class="kpi"><label>Kâr hesabına giren</label><div class="v num">${TL(sum(odendi)-sum(karDisi))}</div><div class="s">${karDisi.length?`${TL(sum(karDisi))} mal alımı hariç`:"Tüm ödenen giderler"}</div></div>
-      <div class="kpi"><label>En büyük kalem</label><div class="v">${cats.length?esc(cats[0][0]):"—"}</div><div class="s">${cats.length?TL(cats[0][1].o+cats[0][1].b):"Bu ay gider kaydı yok"}</div></div>
+      <div class="kpi"><label>Sabit giderler</label><div class="v num">${TL(sum(byTur.sabit))}</div><div class="s">${fmt0.format(byTur.sabit.length)} kayıt · kira, maaş, yemek, fatura…</div></div>
+      <div class="kpi"><label>Değişken giderler</label><div class="v num">${TL(sum(byTur.degisken))}</div><div class="s">${fmt0.format(byTur.degisken.length)} kayıt · ikram, poşet, tamir…</div></div>
+      <div class="kpi"><label>Bekleyen ödeme</label><div class="v num ${bekl.length?"neg":""}">${TL(sum(bekl))}</div><div class="s">${bekl.length?fmt0.format(bekl.length)+" kayıt · vadesi gelince ödendi işaretleyin":"Bekleyen yok"}${karDisi.length?` · ${TL(sum(karDisi))} mal alımı kâra girmez`:""}</div></div>
     </section></section>
-  ${all.length?`<section class="panel"><div class="panel-h"><h2>Kategoriler</h2><div class="hint">${ymLabel(m)} · ödenen + bekleyen</div></div>
-    <div class="tbl-wrap"><table style="min-width:560px"><thead><tr><th>Kategori</th><th class="r">Ödenen</th><th class="r">Bekleyen</th><th class="r">Toplam</th><th style="width:34%">Pay</th></tr></thead><tbody>
-    ${cats.map(([c,x])=>`<tr class="clickable" data-gdcat="${esc(c)}"><td>${esc(c)}${EXCLUDED_CATS.includes(c)?' <span class="chip off" title="Ürün maliyeti ABS fiyatının içinde">kâra girmez</span>':""}</td>
-      <td class="r num">${TL(x.o)}</td><td class="r num ${x.b?"neg":"muted"}">${x.b?TL(x.b):"—"}</td><td class="r num"><b>${TL(x.o+x.b)}</b></td>
-      <td><div style="background:var(--line-2);border-radius:4px;height:8px"><div style="width:${mx?Math.round((x.o+x.b)/mx*100):0}%;background:var(--out);height:8px;border-radius:4px"></div></div></td></tr>`).join("")}
-    </tbody><tfoot><tr><td>Toplam</td><td class="r num">${TL(sum(odendi))}</td><td class="r num">${TL(sum(bekl))}</td><td class="r num">${TL(sum(all))}</td><td></td></tr></tfoot></table></div>
-    <div class="tbl-wrap" style="margin-top:12px"><table style="min-width:460px"><thead><tr><th>Mağaza / birim</th><th class="r">Kayıt</th><th class="r">Ödenen</th><th class="r">Bekleyen</th></tr></thead><tbody>
-    ${Object.entries(byArea).sort((a,b)=>b[1].o-a[1].o).map(([k,x])=>`<tr class="clickable" data-gdarea="${k}"><td>${k==="ortak"?'<b>Ortak</b> <span class="muted">· mağazalara eşit bölünür</span>':esc(areaName(k))}</td><td class="r num muted">${x.n}</td><td class="r num">${TL(x.o)}</td><td class="r num ${x.b?"neg":"muted"}">${x.b?TL(x.b):"—"}</td></tr>`).join("")}
-    </tbody></table></div></section>`:""}
-  <section class="panel"><div class="panel-h"><h2>Kayıtlar</h2><div class="hint">${fmt0.format(L.length)} kayıt${L.length!==all.length?` (${fmt0.format(all.length)} kayıttan süzüldü)`:""}</div></div>
+  <div class="typepick" id="gdTur" style="margin:0 0 14px;grid-template-columns:1fr 1fr">${GD_TUR.map(([v,l])=>`<button type="button" data-t="${v}" data-v="${v==="sabit"?"transfer":"gider"}" aria-pressed="${tur===v}" style="padding:12px 8px;font-size:15px">${l}<br><span class="num" style="font-weight:500;font-size:13px">${TL(sum(byTur[v]))} · ${fmt0.format(byTur[v].length)} kayıt</span></button>`).join("")}</div>
+  ${kasa.length?`<section class="panel" style="border-color:var(--warn)"><div class="panel-h"><h2>Gider olmayabilir · ${kasa.length} kayıt</h2><div class="hint">Açıklamasına göre bankaya yatırma veya cariye çıkış gibi görünüyor. Bunlar Günlük İşlem'de “Kasa çıkışı” olarak girilmeliydi; şu an gider toplamına dahil.</div></div>
+    <div class="tbl-wrap"><table style="min-width:560px"><thead><tr><th>Tarih</th><th>Birim</th><th>Açıklama</th><th class="r">Tutar</th></tr></thead><tbody>${kasa.map(t=>`<tr><td class="num">${dTR(t.date)}</td><td>${t.area_id?esc(areaName(t.area_id)):"Ortak"}</td><td>${esc(gdText(t))}</td><td class="r num"><b>${TL(t.amount)}</b></td></tr>`).join("")}</tbody></table></div></section>`:""}
+  ${T.length?`<section class="panel"><div class="panel-h"><h2>${tur==="sabit"?"Sabit":"Değişken"} giderler · mağaza özeti</h2><div class="hint">${ymLabel(m)} · ödenen + bekleyen · gider adı açıklamadan otomatik bulunur</div></div>
+    <div class="tbl-wrap"><table style="min-width:${360+oz.cols.length*120}px"><thead><tr><th>Gider adı</th>${oz.cols.map(c=>`<th class="r">${colName(c)}</th>`).join("")}<th class="r">Toplam</th></tr></thead><tbody>
+    ${oz.rows.map(([k,x])=>`<tr class="clickable" data-gdkalem="${esc(k)}"><td>${esc(k)} <span class="muted" style="font-size:12px">· ${x.n}</span></td>${oz.cols.map(c=>`<td class="r num ${x[c]?"":"muted"}">${x[c]?TL(x[c]):"—"}</td>`).join("")}<td class="r num"><b>${TL(x.tot)}</b></td></tr>`).join("")}
+    </tbody><tfoot><tr><td>Toplam</td>${oz.cols.map(c=>`<td class="r num">${TL(oz.colTot(c))}</td>`).join("")}<td class="r num">${TL(sum(T))}</td></tr></tfoot></table></div></section>`:""}
+  <section class="panel"><div class="panel-h"><h2>${tur==="sabit"?"Sabit":"Değişken"} gider kayıtları</h2><div class="hint">${fmt0.format(L.length)} kayıt${L.length!==T.length?` (${fmt0.format(T.length)} kayıttan süzüldü)`:""}</div></div>
     <div class="filters" style="align-items:center">
-      <input id="gdQ" type="search" placeholder="Tedarikçi, açıklama veya kategori ara" value="${esc(GD.q)}" style="flex:2 1 220px">
+      <input id="gdQ" type="search" placeholder="Gider adı, açıklama veya tedarikçi ara" value="${esc(GD.q)}" style="flex:2 1 220px">
       <select id="gdArea"><option value="">Tüm birimler</option><option value="ortak" ${GD.area==="ortak"?"selected":""}>Ortak (bölünür)</option>${S.areas.map(a=>`<option value="${a.id}" ${GD.area===a.id?"selected":""}>${esc(a.name)}</option>`).join("")}</select>
       <select id="gdCat"><option value="">Tüm kategoriler</option>${gdCats().map(c=>`<option ${GD.cat===c?"selected":""}>${esc(c)}</option>`).join("")}</select>
       <select id="gdSt"><option value="">Ödenen + bekleyen</option><option value="odendi" ${GD.st==="odendi"?"selected":""}>Sadece ödenen</option><option value="planli" ${GD.st==="planli"?"selected":""}>Sadece bekleyen</option></select>
     </div>
-    ${L.length?`<div class="tbl-wrap"><table style="min-width:900px"><thead><tr><th>Tarih</th><th>Birim</th><th>Kategori</th><th>Tedarikçi</th><th>Açıklama</th><th>Ödeme</th><th>Durum</th><th class="r">Tutar</th>${W?"<th></th>":""}</tr></thead><tbody>
-    ${L.map(t=>`<tr><td class="num" style="white-space:nowrap">${dTR(t.date)}</td><td>${t.area_id?esc(areaName(t.area_id)):'<span class="muted">Ortak</span>'}</td>
-      <td>${esc(t.category||"—")}${t.manual_txn_id?' <span class="chip xfer" title="Günlük İşlem ekranında girildi; düzeltme ve silme oradan yapılır">Günlük İşlem</span>':""}${t.recurring?' <span class="chip in" title="Her ay tekrar eder">sabit</span>':""}</td><td>${esc(t.party||"—")}</td>
-      <td style="white-space:normal;max-width:260px;font-size:13px">${esc(t.note||"")}</td><td style="font-size:12px">${t.pay?esc(GD_PAYL[t.pay]||t.pay):"—"}</td>
+    ${L.length?`<div class="tbl-wrap"><table style="min-width:960px"><thead><tr><th>Tarih</th><th>Birim</th><th>Gider adı</th><th>Açıklama</th><th>Kategori</th><th>Ödeme</th><th>Durum</th><th class="r">Tutar</th>${W?"<th></th>":""}</tr></thead><tbody>
+    ${L.map(t=>{const g=gdSinif(t);return`<tr><td class="num" style="white-space:nowrap">${dTR(t.date)}</td><td>${t.area_id?esc(areaName(t.area_id)):'<span class="muted">Ortak</span>'}</td>
+      <td><b>${esc(g.kalem)}</b>${g.oto?"":` <span class="chip adm" title="Türü elle seçildi">elle</span>`}${g.kasa?' <span class="chip warn" title="Bankaya yatırma / cariye çıkış gibi görünüyor">gider değil?</span>':""}</td>
+      <td style="white-space:normal;max-width:280px;font-size:13px">${esc(gdText(t)||"—")}</td>
+      <td style="font-size:12px">${esc(t.category||"—")}${t.manual_txn_id?' <span class="chip xfer" title="Günlük İşlem ekranında girildi; düzeltme ve silme oradan yapılır">Günlük İşlem</span>':""}${t.recurring?' <span class="chip in" title="Her ay tekrar eder">her ay</span>':""}</td>
+      <td style="font-size:12px">${t.pay?esc(GD_PAYL[t.pay]||t.pay):"—"}</td>
       <td>${t.status==="odendi"?'<span class="chip in">Ödendi</span>':`<span class="chip warn">Bekliyor</span>`}</td><td class="r num"><b>${TL(t.amount)}</b></td>
-      ${W?`<td style="white-space:nowrap">${t.manual_txn_id?'<span class="muted" style="font-size:12px">Günlük İşlem\'den</span>':`${t.status!=="odendi"?`<button class="btn sm" type="button" data-gdpaid="${t.id}">Ödendi</button> `:""}<button class="btn sm" type="button" data-gdedit="${t.id}">Düzenle</button>`}</td>`:""}</tr>`).join("")}
-    </tbody></table></div>`:`<div class="empty">${all.length?"Bu süzgeçle eşleşen gider yok.":`${ymLabel(m)} için gider kaydı yok.${W?' Sağ üstteki "Gider ekle" ile başlayın.':""}`}</div>`}
+      ${W?`<td style="white-space:nowrap">${t.manual_txn_id?'<span class="muted" style="font-size:12px">Günlük İşlem\'den</span>':`${t.status!=="odendi"?`<button class="btn sm" type="button" data-gdpaid="${t.id}">Ödendi</button> `:""}<button class="btn sm" type="button" data-gdedit="${t.id}">Düzenle</button>`}</td>`:""}</tr>`}).join("")}
+    </tbody><tfoot><tr><td colspan="7">Toplam</td><td class="r num">${TL(sum(L))}</td>${W?"<td></td>":""}</tr></tfoot></table></div>`:`<div class="empty">${T.length?"Bu süzgeçle eşleşen gider yok.":`${ymLabel(m)} için ${tur==="sabit"?"sabit":"değişken"} gider kaydı yok.${W?' Sağ üstteki "Gider ekle" ile başlayın.':""}`}</div>`}
   </section>`;
 }
 function openGider(t){
   const isNew=!t;
-  t=t?{...t}:{amount:"",status:"odendi",date:TODAY.slice(0,7)===gdMonth()?TODAY:gdMonth()+"-01",category:"",area_id:"",party:"",note:"",pay:"N",recurring:false};
+  t=t?{...t}:{amount:"",status:"odendi",date:TODAY.slice(0,7)===gdMonth()?TODAY:gdMonth()+"-01",category:"",area_id:"",party:"",note:"",pay:"N",recurring:false,gider_turu:GD.tur};
+  let tur=t.gider_turu==="sabit"||t.gider_turu==="degisken"?t.gider_turu:gdSinif(t).tur;
   sheet(`<h3>${isNew?"Gider ekle":"Gideri düzenle"}</h3>
     <div class="fgrid">
       <div class="field"><label for="gd-amount">Tutar (₺)</label><input id="gd-amount" inputmode="decimal" value="${t.amount!==""&&!isNaN(t.amount)?fmt.format(+t.amount):""}" placeholder="0,00"></div>
@@ -4783,6 +4841,8 @@ function openGider(t){
       <div class="field"><label for="gd-pay">Ödeme şekli</label><select id="gd-pay"><option value="">—</option>${GD_PAY.map(([v,l])=>`<option value="${v}" ${t.pay===v?"selected":""}>${l}</option>`).join("")}</select></div>
       <div class="field full"><label for="gd-party">Tedarikçi / kime</label><input id="gd-party" value="${esc(t.party)}" placeholder="Örn. Boğaziçi Elektrik, ev sahibi, personel adı"></div>
       <div class="field full"><label for="gd-note">Açıklama</label><input id="gd-note" value="${esc(t.note)}" placeholder="Fatura no, dönem, not…"></div>
+      <div class="field full"><label>Gider türü</label><div class="typepick" id="gdTurPick">${GD_TUR.map(([v,l])=>`<button type="button" data-t="${v}" data-v="${v==="sabit"?"transfer":"gider"}" aria-pressed="${tur===v}">${GD_TURL[v]}</button>`).join("")}</div>
+        <div class="hint" id="gdTurHint"></div></div>
       <div class="field full"><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="gd-rec" ${t.recurring?"checked":""} style="width:auto;flex:none;margin:0;padding:0"> <span>Her ay tekrar eden sabit gider (kira, maaş, abonelik…)</span></label>
         <div class="hint">İşaretlerseniz bir sonraki ay tek tuşla buraya getirilir.</div></div>
     </div>
@@ -4790,6 +4850,7 @@ function openGider(t){
     <div class="actions">${isNew?"":`<button type="button" class="btn danger" id="gdDel">Sil</button>`}
       <div class="right"><button type="button" class="btn" data-cancel>Vazgeç</button><button type="submit" class="btn primary" id="gdSave">Kaydet</button></div></div>`,"gdForm");
   $("#gd-status").onchange=e=>{$("#gdDateLbl").textContent=e.target.value==="odendi"?"Ödeme tarihi":"Vade tarihi"};
+  gdTurBind("#gdTurPick","#gdTurHint",()=>({note:$("#gd-note").value,party:$("#gd-party").value,category:$("#gd-cat").value}),["#gd-note","#gd-party","#gd-cat"],tur,!isNew&&(t.gider_turu==="sabit"||t.gider_turu==="degisken"),v=>tur=v);
   const del=$("#gdDel");if(del)armDelete(del,async()=>{const{error}=await sb.from("txns").delete().eq("id",t.id);
     if(error){const er=$("#gdErr");er.textContent=errMsg(error);er.hidden=false;del.disabled=false;return}closeModal();toast("Gider silindi");reload()});
   $("#gdForm").onsubmit=async e=>{e.preventDefault();const err=$("#gdErr"),btn=$("#gdSave");
@@ -4797,7 +4858,7 @@ function openGider(t){
     const msg=!(amt>0)?"Geçerli bir tutar girin (örn. 12.500,00).":!date?"Tarih seçin.":!cat?"Kategori yazın ya da listeden seçin.":"";
     if(msg){err.textContent=msg;err.hidden=false;return}
     const data={type:"gider",amount:amt,date,status:$("#gd-status").value,category:cat,area_id:$("#gd-area").value||null,
-      pay:$("#gd-pay").value||null,party:$("#gd-party").value.trim()||null,note:$("#gd-note").value.trim()||null,recurring:$("#gd-rec").checked,account_id:null,to_account_id:null};
+      pay:$("#gd-pay").value||null,party:$("#gd-party").value.trim()||null,note:$("#gd-note").value.trim()||null,recurring:$("#gd-rec").checked,gider_turu:tur,account_id:null,to_account_id:null};
     btn.disabled=true;btn.textContent="Kaydediliyor…";
     const{error}=await(isNew?sb.from("txns").insert(data):sb.from("txns").update(data).eq("id",t.id));
     if(error){btn.disabled=false;btn.textContent="Kaydet";err.textContent=errMsg(error);err.hidden=false;return}
@@ -4810,7 +4871,7 @@ function gdCopyPrev(){
   if(!rec.length){toast("Getirilecek sabit gider yok");return}
   const[y,mo]=m.split("-").map(Number),last=new Date(y,mo,0).getDate();
   const mk=t=>({type:"gider",amount:t.amount,date:m+"-"+pad(Math.min(+String(t.date).slice(8,10),last)),status:"planli",category:t.category,
-    area_id:t.area_id,pay:t.pay,party:t.party,note:t.note,recurring:true,account_id:null,to_account_id:null});
+    area_id:t.area_id,pay:t.pay,party:t.party,note:t.note,recurring:true,gider_turu:t.gider_turu||null,account_id:null,to_account_id:null});
   sheet(`<h3>Sabit giderleri getir</h3>
     <div class="hint">${ymLabel(pm)} ayındaki sabit giderler ${ymLabel(m)} için <b>bekliyor</b> olarak eklenecek. Tutarı veya tarihi sonra düzenleyebilirsiniz.</div>
     <div class="tbl-wrap" style="max-height:46vh"><table style="min-width:0;width:100%"><thead><tr><th style="width:28px"><input type="checkbox" id="gdcAll" checked style="width:auto;margin:0;padding:0" aria-label="Tümünü seç"></th><th>Kategori</th><th>Tedarikçi</th><th>Birim</th><th class="r">Tutar</th></tr></thead><tbody>
@@ -4834,6 +4895,8 @@ function bindGider(){
   const ct=$("#gdCat");if(ct)ct.onchange=()=>{GD.cat=ct.value;render()};
   const st=$("#gdSt");if(st)st.onchange=()=>{GD.st=st.value;render()};
   const q=$("#gdQ");if(q){let tm;q.oninput=()=>{clearTimeout(tm);tm=setTimeout(()=>{GD.q=q.value;render();const n=$("#gdQ");if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)}}
+  document.querySelectorAll("#gdTur button").forEach(b=>b.onclick=()=>{GD.tur=b.dataset.t;render()});
+  document.querySelectorAll("#app [data-gdkalem]").forEach(tr=>tr.onclick=()=>{GD.q=GD.q===tr.dataset.gdkalem?"":tr.dataset.gdkalem;render()});
   const nw=$("#gdNew");if(nw)nw.onclick=()=>openGider();
   const cp=$("#gdCopy");if(cp)cp.onclick=gdCopyPrev;
   document.querySelectorAll("#app [data-gdcat]").forEach(tr=>tr.onclick=()=>{GD.cat=GD.cat===tr.dataset.gdcat?"":tr.dataset.gdcat;render()});
@@ -4842,12 +4905,42 @@ function bindGider(){
   document.querySelectorAll("#app [data-gdpaid]").forEach(b=>b.onclick=async()=>{b.disabled=true;
     const{error}=await sb.from("txns").update({status:"odendi"}).eq("id",b.dataset.gdpaid);
     if(error){toast(errMsg(error));b.disabled=false;return}toast("Ödendi olarak işaretlendi");reload()});
-  const x=$("#gdXlsx");if(x)x.onclick=async()=>{await loadXLSX();const L=gdRows();
-    const aoa=[["Tarih","Birim","Kategori","Tedarikçi","Açıklama","Ödeme şekli","Durum","Tutar","Sabit gider","Kaynak"],
-      ...L.map(t=>[dTR(t.date),t.area_id?areaName(t.area_id):"Ortak",t.category||"",t.party||"",t.note||"",t.pay?(GD_PAYL[t.pay]||t.pay):"",t.status==="odendi"?"Ödendi":"Bekliyor",t.amount,t.recurring?"Evet":"",t.manual_txn_id?"Günlük İşlem":"Giderler"])];
-    const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[12,18,22,26,34,14,10,14,10,14].map(w=>({wch:w}));
-    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Giderler");afraWrite(wb,`Giderler_${gdMonth()}.xlsx`,{title:"Giderler · "+ymLabel(gdMonth())})};
+  const x=$("#gdXlsx");if(x)x.onclick=gdExcel;
 }
+/* Excel: HASAN'ın aylık gider raporu düzeni — Özet (değişken tek satır, sabitler gider adına göre) + Detay + Kayıtlar */
+function gdExcelAoa(m){const all=gdOf(m),ay=ymLabel(m).toLocaleUpperCase("tr");
+  const units=[...S.areas.filter(a=>all.some(t=>t.area_id===a.id)).map(a=>[a.id,a.name]),...(all.some(t=>!t.area_id)?[[null,"Ortak"]]:[])];
+  const nm=n=>String(n).replace(/ Mağaza$/,"").toLocaleUpperCase("tr");
+  const oz=[],dt=[];
+  units.forEach(([id,n])=>{const U=all.filter(t=>(t.area_id||null)===id).map(t=>({t,g:gdSinif(t)}));
+    const deg=U.filter(x=>x.g.tur==="degisken"),K={};U.filter(x=>x.g.tur==="sabit").forEach(x=>{K[x.g.kalem]=(K[x.g.kalem]||0)+x.t.amount});
+    oz.push([`${nm(n)} ${ay} GİDER ÖZET RAPORU`],["Gider Adı","Açıklama","Tutar"]);
+    if(deg.length)oz.push(["DEĞİŞKEN GİDERLER","DEĞİŞKEN",deg.reduce((s,x)=>s+x.t.amount,0)]);
+    Object.entries(K).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>oz.push(["SABİT GİDERLER",k.toLocaleUpperCase("tr"),v]));
+    oz.push(["","TOPLAM",U.reduce((s,x)=>s+x.t.amount,0)],[]);
+    dt.push([`${nm(n)} ${ay} GİDER DETAY RAPORU`],["Gider Adı","Tarih","Açıklama","Gider Kalemi","Tutar"]);
+    [...U].sort((a,b)=>(a.g.tur===b.g.tur?0:a.g.tur==="degisken"?-1:1)||gdText(a.t).localeCompare(gdText(b.t),"tr")||String(a.t.date).localeCompare(String(b.t.date)))
+      .forEach(x=>dt.push([x.g.tur==="sabit"?"SABİT GİDER":"DEĞİŞKEN GİDER",dTR(x.t.date),gdText(x.t),x.g.kalem,x.t.amount]));
+    dt.push(["","","TOPLAM","",U.reduce((s,x)=>s+x.t.amount,0)],[])});
+  const kay=[["Tarih","Birim","Gider Türü","Gider Adı","Kategori","Tedarikçi","Açıklama","Ödeme şekli","Durum","Tutar","Her ay tekrar","Kaynak"],
+    ...[...all].sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(t=>{const g=gdSinif(t);return[dTR(t.date),t.area_id?areaName(t.area_id):"Ortak",GD_TURL[g.tur],g.kalem,t.category||"",t.party||"",t.note||"",t.pay?(GD_PAYL[t.pay]||t.pay):"",t.status==="odendi"?"Ödendi":"Bekliyor",t.amount,t.recurring?"Evet":"",t.manual_txn_id?"Günlük İşlem":"Giderler"]})];
+  return{oz,dt,kay}}
+async function gdExcel(){await loadXLSX();const m=gdMonth(),{oz,dt,kay}=gdExcelAoa(m);
+  const wb=XLSX.utils.book_new(),add=(aoa,name,w)=>{const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=w.map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,ws,name)};
+  add(oz,"Özet",[22,30,16]);add(dt,"Detay",[18,12,48,20,14]);add(kay,"Kayıtlar",[12,18,16,20,20,24,40,14,10,14,12,14]);
+  afraWrite(wb,`Giderler_${m}.xlsx`,{title:"Giderler · "+ymLabel(m)})}
+/* Tür seçimi (Sabit / Değişken): açıklama yazıldıkça otomatik seçilir; kullanıcı dokunursa onun seçimi kalır */
+function gdTurBind(pickSel,hintSel,getRow,watch,cur,locked,onSet){
+  let manual=locked;const pick=$(pickSel),hint=$(hintSel);if(!pick)return;
+  const paint=v=>{cur=v;onSet(v,manual);pick.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t===v))};
+  const sync=()=>{const r=getRow(),g=gdBul(gdText(r),r.category),bos=!svKey(gdText(r))&&!GD_KAT[r.category];
+    if(!manual&&!bos)paint(g.tur);
+    hint.innerHTML=bos&&!manual?"Açıklamayı yazınca tür kendiliğinden seçilir; isterseniz kendiniz seçin.":manual&&g.tur!==cur?`Elle seçildi. Açıklamaya göre <b>${esc(g.kalem)} → ${GD_TURL[g.tur]}</b> olurdu. <a href="#" data-oto>Otomatiğe dön</a>`
+      :`${manual?"Elle seçildi":"Açıklamaya göre otomatik"}: <b>${esc(g.kalem)} → ${GD_TURL[cur]}</b>. Yanlışsa diğerine dokunun.`;
+    const o=hint.querySelector("[data-oto]");if(o)o.onclick=e=>{e.preventDefault();manual=false;sync()}};
+  pick.querySelectorAll("button").forEach(b=>b.onclick=()=>{manual=true;paint(b.dataset.t);sync()});
+  watch.forEach(w=>{const el=$(w);if(el)el.addEventListener("input",sync),el.addEventListener("change",sync)});
+  paint(cur);sync()}
 
 /* === GÜNLÜK SEVKİYAT KONTROLÜ === */
 const SV={date:TODAY,rows:null,loadedFor:null,loading:false,err:"",store:"",open:false,days:null};
