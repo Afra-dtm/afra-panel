@@ -532,7 +532,7 @@ async function logout(){await sb.auth.signOut();}
 let booted=false;
 sb.auth.onAuthStateChange((ev,session)=>{
   if(session&&session.user){if(!booted||S.me?.id!==session.user.id){booted=true;S.me=session.user;startApp()}}
-  else{booted=false;S.me=null;$("#appView").hidden=true;$("#loginView").hidden=false;$("#lg-pass").value="";}
+  else{booted=false;S.me=null;autoRtStop();$("#appView").hidden=true;$("#loginView").hidden=false;$("#lg-pass").value="";}
 });
 
 async function startApp(){
@@ -544,7 +544,7 @@ async function startApp(){
   let v=null;try{v=localStorage.getItem("afra.view."+S.me.id)}catch(e){}
   try{const hv=new URLSearchParams(location.search).get("v");if(hv){if(viewAllowed(hv))v=hv;history.replaceState(null,"",location.pathname)}}catch(e){}
   S.view=viewAllowed(v)?v:firstView();
-  render();
+  render();autoRtStart();
 }
 async function reload(){try{await loadAll();render()}catch(e){toast(errMsg(e))}}
 /* Günlük İşlem'deki gider değişince Giderler (S.txns) arka planda tazelenir */
@@ -618,7 +618,12 @@ $("#pwBtn").onclick=()=>{$("#menu").hidden=true;openPw()};
 /* ---------- telefona yükleme (PWA) ---------- */
 let installEvt=null;
 const isStandalone=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
-if("serviceWorker" in navigator&&location.protocol==="https:")window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+let swReg=null;const swHadCtrl="serviceWorker" in navigator&&!!navigator.serviceWorker.controller;
+if("serviceWorker" in navigator&&location.protocol==="https:"){
+  window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(r=>{swReg=r}).catch(()=>{}));
+  /* yeni sürüm yayınlanınca: ilk kurulum değilse sayfa kendini yeniler (form açıksa kapanınca) */
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!swHadCtrl||AUTO.newVer)return;AUTO.newVer=true;toast("Yeni sürüm yüklendi, sayfa yenileniyor…");setTimeout(autoRun,1500)});
+}
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installEvt=e});
 window.addEventListener("appinstalled",()=>{installEvt=null;toast("Uygulama telefona yüklendi");syncInstall()});
 function syncInstall(){const hide=isStandalone();["#installBtn","#lgInstallWrap"].forEach(s=>{const el=$(s);if(el)el.hidden=hide})}
@@ -635,9 +640,60 @@ async function openInstall(){
     <div class="actions"><div class="right"><button type="button" class="btn primary" data-cancel>Tamam</button></div></div>`,"instForm");
 }
 $("#installBtn").onclick=openInstall;$("#lgInstall").onclick=openInstall;syncInstall();
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&S.me&&S.profile){const t=iso(new Date());if(t!==TODAY)TODAY=t;reload()}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)return;autoSwCheck();if(S.me&&S.profile){const t=iso(new Date());if(t!==TODAY)TODAY=t;AUTO.base=true;AUTO.stale.add(S.view)}autoRun()});
 
-function go(v){S.view=v;try{localStorage.setItem("afra.view."+S.me.id,v)}catch(e){}render();window.scrollTo(0,0)}
+/* ---------- otomatik yenileme (F5 gerekmesin) ----------
+   1) Veritabanında kayıt eklenince/değişince/silinince (Supabase Realtime) açık sayfa sessizce tazelenir;
+      başka sayfaları etkileyen değişiklikler o sayfaya geçilince tazelenir.
+   2) Sekmeye / uygulamaya geri dönünce açık sayfa tazelenir.
+   3) Canlı bağlantı kurulamazsa 60 sn'de bir yoklanır.
+   4) Yeni sürüm yayınlanınca sayfa kendini yeniler.
+   Pencere (form) açıkken, bir alana yazı yazılırken ya da metin seçiliyken beklenir. */
+const RT_VIEWS={daily_entries:["gunluk","grapor","prapor","kontrol","prim"],kasa_close:["gunluk","kontrol"],kasa_staging:["gunluk"],
+  manual_txns:["islem","gider"],manual_kasa_start:["islem"],shipments:["sevk"],customer_pay_alerts:["sevk"],txns:["*"],
+  leave_requests:["*"],verify_runs:["kontrol"],arcelik_uploads:["arcelik"],site_orders:["websip"],backdate_rules:["*"]};
+const AUTO={stale:new Set(),base:false,t:null,busy:false,rt:null,rtOk:false,newVer:false};
+function autoSafe(){
+  if($("#modal").innerHTML.trim())return false;
+  const a=document.activeElement;if(a&&a.closest&&a.closest("#app")&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return false;
+  try{if(String(window.getSelection()||"").length)return false}catch(e){}
+  return true;
+}
+function autoView(v){
+  switch(v){
+    case"gunluk":return gkLoad(true);case"islem":return mtLoad();case"sevk":return svLoad(true);
+    case"grapor":case"prapor":return grLoad();case"kontrol":return ktLoad(true);case"arcelik":return arLoad(true);
+    case"websip":return wsLoad(true);case"prim":return prLoad();default:return null;
+  }
+}
+function autoQueue(views,base){views.forEach(v=>AUTO.stale.add(v));if(base)AUTO.base=true;clearTimeout(AUTO.t);AUTO.t=setTimeout(autoRun,1500)}
+async function autoRun(){
+  clearTimeout(AUTO.t);if(document.hidden)return;
+  if(!autoSafe()){AUTO.t=setTimeout(autoRun,3000);return}
+  if(AUTO.newVer){location.reload();return}
+  if(!S.me||!S.profile||!S.view)return;
+  if(AUTO.busy){AUTO.t=setTimeout(autoRun,1500);return}
+  const v=S.view,doBase=AUTO.base,doView=doBase||AUTO.stale.has(v);
+  if(!doView)return;
+  AUTO.busy=true;AUTO.base=false;AUTO.stale.delete(v);
+  try{if(doBase)await loadAll();const p=autoView(v);if(p)await p}catch(e){}
+  AUTO.busy=false;
+  if(S.view===v&&autoSafe())render();
+}
+function autoRtStart(){
+  if(AUTO.rt)return;
+  try{
+    const ch=sb.channel("afra-oto");
+    Object.keys(RT_VIEWS).forEach(t=>ch.on("postgres_changes",{event:"*",schema:"public",table:t},()=>{const vs=RT_VIEWS[t];autoQueue(vs.filter(x=>x!=="*"),vs.includes("*"))}));
+    AUTO.rt=ch.subscribe(st=>{AUTO.rtOk=st==="SUBSCRIBED"});
+  }catch(e){AUTO.rtOk=false}
+}
+function autoRtStop(){if(AUTO.rt){try{sb.removeChannel(AUTO.rt)}catch(e){}}AUTO.rt=null;AUTO.rtOk=false}
+function autoSwCheck(){try{if(swReg)swReg.update().catch(()=>{})}catch(e){}}
+setInterval(()=>{if(!document.hidden&&S.profile&&!AUTO.rtOk&&S.view){AUTO.stale.add(S.view);autoRun()}},60000);
+setInterval(autoSwCheck,10*60*1000);
+
+function go(v){S.view=v;try{localStorage.setItem("afra.view."+S.me.id,v)}catch(e){}render();window.scrollTo(0,0);if(AUTO.base||AUTO.stale.has(v))autoQueue([],false)}
 
 /* ---------- türetilmiş ---------- */
 const myAccounts=()=>S.isAdmin?S.accounts:S.accounts.filter(a=>S.userAreas.some(u=>u.user_id===S.me.id&&u.area_id===a.area_id));
