@@ -2623,7 +2623,12 @@ async function akPlan(){
       const nm=/Sip\. ?(\d+)/.exec(e0.note||"");x.order=x.ax&&x.ax.order?String(x.ax.order).replace(/^1126-/,""):nm?nm[1]:"?";
       x.saleDate=e0.date;x.area=e0.area_id;x.customer=e0.customer;x.amount=r2(x.orig.reduce((s,e)=>s+e.amount,0));x.date=day;
       x.block=why(x.area,x.date);x.sel=!x.block;LB.push(x)}
-    LB.sort((a,b)=>a.saleDate<b.saleDate?-1:a.saleDate>b.saleDate?1:0);
+    // İptal günü = satırın AX'te ilk kez iptal/kayıp göründüğü aktarım günü (önceki aktarımların geriye bakışından); bulunamazsa bu aktarımın günü
+    if(LB.length){try{const{data,error}=await sb.rpc("kasa_lookback_first_seen",{p_items:LB.map(x=>({rid:x.recid,sale:x.saleDate}))});if(error)throw error;
+      const fs={};(data||[]).forEach(r=>{fs[r.rid]=r.first_seen});
+      LB.forEach(x=>{const f=fs[x.recid];if(f&&f<=day){x.date=f;x.seen=true;x.block=why(x.area,x.date);x.sel=x.sel&&!x.block}})}
+      catch(e){console.warn("kasa_lookback_first_seen",e);lbWarn=(lbWarn?lbWarn+" ":"")+"İlk görüldüğü gün hesaplanamadı; öneriler bu aktarımın günüyle tarihlendi."}}
+    LB.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.saleDate<b.saleDate?-1:a.saleDate>b.saleDate?1:0);
     const nYok=LB.filter(x=>x.why==="yok").length;
     if(nYok>15){LB.forEach(x=>{if(x.why==="yok")x.sel=false});lbWarn=`AX'te bulunamayan ${nYok} satış var; bu kadar çok olması okuma sorunu olabilir. Hiçbiri işaretlenmedi, kontrol edip seçin.`}
     if(!lb.ok)lbWarn=(lbWarn?lbWarn+" ":"")+"Geriye bakış okuması eksiksiz doğrulanmadı: yalnızca AX'te 'İptal edildi' görünenler önerildi, silinmiş/taşınmış satır kontrolü yapılmadı.";
@@ -2708,7 +2713,7 @@ async function akPreview(){
       <td class="r num">${l.done||l.block?"":l.ex==null?'<span class="muted" title="Liste fiyatı yok">?</span>':l.need?`<span class="chip warn">${TL(l.ex)}</span>`:"0"}</td><td>${stat(l)}</td></tr>
       `).join("")}
     </tbody></table></div></div>
-    ${lb?`<div><div class="hint"><b>Sonradan iptal edilenler · son 35 gün</b> — kasada satış olarak duran ama AX sisteminde artık “İptal edildi” olan ya da hiç bulunamayan (silinmiş/başka siparişe taşınmış) satışlar. İşaretliler <b>${dTR(LB.length?LB[0].date:lb.day)}</b> tarihli İPTAL olarak yazılır. AX'te okunan ${fmt0.format(lb.rows)} satır.</div>
+    ${lb?`<div><div class="hint"><b>Sonradan iptal edilenler · son 35 gün</b> — kasada satış olarak duran ama AX sisteminde artık “İptal edildi” olan ya da hiç bulunamayan (silinmiş/başka siparişe taşınmış) satışlar. İşaretliler, AX'te <b>ilk kez iptal/kayıp göründükleri günün</b> tarihiyle İPTAL olarak yazılır. AX'te okunan ${fmt0.format(lb.rows)} satır.</div>
     ${lbWarn?`<div class="banner"><span>${esc(lbWarn)}</span></div>`:""}
     ${LB.length?`<div class="tbl-wrap"><table style="min-width:760px"><thead><tr><th style="width:28px"></th><th>Mağaza</th><th>Satış tarihi</th><th>Sipariş</th><th>Müşteri</th><th class="r">Tutar</th><th>AX sistemi</th><th>Durum</th></tr></thead><tbody>
     ${LB.map((x,j)=>`<tr><td><input type="checkbox" data-aklb="${j}" ${x.sel?"checked":""} ${x.block?"disabled":""} style="width:auto;margin:0;padding:0"></td><td>${x.area?esc(areaName(x.area)):"—"}</td><td class="num">${dTR(x.saleDate)}</td><td class="num">${esc(x.order)}</td><td>${esc(x.customer||"")}</td><td class="r num">${TL(x.amount)}</td>
@@ -2762,7 +2767,7 @@ async function akPreview(){
       note:("Dynamics iptali · Sip. "+String(l.order).replace(/^1126-/,"")).slice(0,300),madde_kodu:e.madde_kodu,qty:e.qty,pay:e.pay,card:e.card,installments:e.installments,
       amount:e.amount,rep:e.rep,discount_reason:null,ext_ref:"I:"+l.recid+(k?"#"+k:"")}));
     for(const x of lbSel())x.orig.forEach((e,k)=>rows.push({area_id:e.area_id,date:x.date,kind:"İPTAL",cancel_of:e.id,customer:e.customer,
-      note:("Dynamics iptali · Sip. "+x.order+" · "+(x.why==="iptal"?"AX'te sonradan iptal edildi":"AX'te satır silinmiş/başka güne taşınmış")+" · "+dTR(e.date)+" satışı").slice(0,300),
+      note:("Dynamics iptali · Sip. "+x.order+" · "+(x.why==="iptal"?"AX'te sonradan iptal edildi":"AX'te satır silinmiş/başka güne taşınmış")+" · "+dTR(e.date)+" satışı"+(x.seen?" · AX'te ilk görüldüğü gün "+dTR(x.date):"")).slice(0,300),
       madde_kodu:e.madde_kodu,qty:e.qty,pay:e.pay,card:e.card,installments:e.installments,amount:e.amount,rep:e.rep,discount_reason:null,ext_ref:"I:"+x.recid+(k?"#"+k:"")}));
     for(const t of newT){const p=t.p;rows.push({area_id:p.area,date:p.date,kind:"TAHSİLAT",customer:p.customer||null,
       note:("Sip. "+String(p.order).replace(/^1126-/,"")+" · "+p.odeme).slice(0,300),madde_kodu:null,qty:1,pay:p.pay,
