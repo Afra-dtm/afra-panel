@@ -593,11 +593,12 @@ const NAV_ICON=(()=>{const s=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="cu
   izin:s('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15l2.5 2.5L16 13"/>'),
   prim:s('<circle cx="12" cy="8" r="5"/><path d="M8.5 12.5L7 22l5-3 5 3-1.5-9.5"/>'),
   capraz:s('<circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/>'),
-  sepet:s('<path d="M3 4h2l2.4 11h11l2-8H6.5"/><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/>')}})();
+  sepet:s('<path d="M3 4h2l2.4 11h11l2-8H6.5"/><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/>'),
+  iptal:s('<circle cx="12" cy="12" r="9"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/>')}})();
 function navGroups(){
   if(!S.isAdmin){const g=[];PAGES.filter(p=>can(p[0])).forEach(([k,l,h,ic])=>{let x=g.find(y=>y[0]===h);if(!x)g.push(x=[h,[]]);x[1].push([k,l,ic])});return g}
   return[
-    ["Mağaza",[["gunluk","Günlük Kasa","kasa"],["islem","Günlük İşlem","islem"],["gider","Giderler","gider"]]],
+    ["Mağaza",[["gunluk","Günlük Kasa","kasa"],["iptal","İptaller","iptal"],["islem","Günlük İşlem","islem"],["gider","Giderler","gider"]]],
     ["Raporlar",[["grapor","Günlük Rapor","rapor"],["prapor","Perakende Raporu","rapor"],["satis","Aylık Satış Analizi","satis"],["sepet","Sepet & Çapraz Satış","capraz"]]],
     ["Takip",[["sevk","Sevkiyat Kontrolü","sevk"],["kontrol","Kontrol","kontrol"],["arcelik","Arçelik Ödeme","odeme"],["webfiyat","Arçelik Fiyatları","fiyat"],["alis","Alış Fiyatları","fiyat"],["calisan","Çalışanlar","kisi"]]],
     ["Web Sitesi",[["websip","Web Siparişleri","sepet"]]],
@@ -718,7 +719,7 @@ const creatorName=id=>{const p=S.profiles.find(x=>x.id===id);return p?(p.full_na
 function render(){
   let h="";
   if(!S.isAdmin&&!S.areas.length)h+=`<div class="banner info">Size henüz bir mağaza atanmamış. Kayıt girebilmek için yöneticinizden yetki isteyin.</div>`;
-  const V={ozet:vOzet,planli:vPlanli,hareket:vHareket,hesap:vHesap,rapor:vRapor,satis:vSatis,gunluk:vGunluk,islem:vIslem,grapor:()=>vGRapor("analiz"),prapor:()=>vGRapor("perakende"),kontrol:vKontrol,fiyat:vFiyat,kullanici:vKullanici,yedek:vYedek,geri:vGeri,calisan:vCalisan,arcelik:vArcelik,izin:vIzin,sevk:vSevk,webfiyat:vWebFiyat,alis:vAlis,websip:vWebSip,gider:vGider,prim:vPrim,sepet:vSepet};
+  const V={ozet:vOzet,planli:vPlanli,hareket:vHareket,hesap:vHesap,rapor:vRapor,satis:vSatis,gunluk:vGunluk,islem:vIslem,grapor:()=>vGRapor("analiz"),prapor:()=>vGRapor("perakende"),kontrol:vKontrol,fiyat:vFiyat,kullanici:vKullanici,yedek:vYedek,geri:vGeri,calisan:vCalisan,arcelik:vArcelik,izin:vIzin,sevk:vSevk,webfiyat:vWebFiyat,alis:vAlis,websip:vWebSip,gider:vGider,prim:vPrim,sepet:vSepet,iptal:vIptal};
   if(!viewAllowed(S.view))S.view=firstView();
   if(!S.view){$("#pageTitle").textContent="Hoş geldiniz";$("#app").innerHTML='<div class="banner info"><span>Size henüz bir sayfa yetkisi verilmedi. Yöneticinizden yetki isteyin.</span></div>';return}
   if(!S.isAdmin&&VIEW_ONLY.has(S.view))h+='<div class="banner info"><span>Bu sayfayı görüntüleme yetkiniz var. Değişiklikleri yalnızca yöneticiler yapabilir.</span></div>';
@@ -3256,9 +3257,81 @@ function bindArcelik(){
     const{error}=await sb.from("arcelik_uploads").delete().eq("id",+b.dataset.arDel);
     if(error){toast(errMsg(error));b.disabled=false;return}toast("Ekstre silindi");arLoad(true)}));
 }
+/* === İPTALLER (yönetici) — Günlük Kasa'daki tüm İPTAL kayıtları tek yerde (HASAN 14.12) === */
+const IP={period:null,store:"",why:"",q:"",rows:null,rowsFor:null,loading:false,err:null,at:0,pending:0};
+const IP_WHY={iptal:"AX'te iptal",silinmis:"AX'te satır silinmiş/taşınmış",iade:"AX iadesi",elle:"Elle girilen"};
+function ipWhy(e){const n=e.note||"";if(/^AX iadesi/i.test(n))return"iade";if(/silinmiş|taşınmış/i.test(n))return"silinmis";if(/^Dynamics iptali/i.test(n))return"iptal";return"elle"}
+function ipMonths(){const out=[];const d=new Date(parse(TODAY));d.setDate(1);for(let i=0;i<12;i++){out.push(iso(d).slice(0,7));d.setMonth(d.getMonth()-1)}return out}
+async function ipLoad(){
+  if(IP.loading)return;IP.loading=true;IP.err=null;
+  try{
+    if(!IP.period)IP.period=TODAY.slice(0,7);
+    const p=IP.period,from=p+"-01",to=iso(new Date(+p.slice(0,4),+p.slice(5,7),0));
+    const ipt=(await gkFetch("daily_entries",q=>q.eq("kind","İPTAL").gte("date",from).lte("date",to),"date,id")).map(r=>({...r,amount:+r.amount,qty:+r.qty,commission:+r.commission}));
+    const ids=[...new Set(ipt.map(e=>e.cancel_of).filter(Boolean))];
+    const orig=ids.length?await gkFetchIn("id",ids):[];const om={};orig.forEach(o=>om[o.id]=o);
+    IP.rows=ipt.map(e=>{const o=om[e.cancel_of]||null;const m=/Sip\. ?(\d+)/.exec(e.note||"")||(o&&/Sip\. ?(\d+)/.exec(o.note||""));
+      const sd=o?o.date:null;return{e,o,why:ipWhy(e),order:m?m[1]:"",saleDate:sd,gap:sd?daysBetween(sd,e.date):null}});
+    IP.rowsFor=p;IP.at=Date.now();
+    const{count}=await sb.from("kasa_staging").select("id",{count:"exact",head:true}).eq("status","bekliyor");IP.pending=count||0;
+  }catch(e){IP.err=errMsg(e)}
+  IP.loading=false;if(S.view==="iptal")render();
+}
+function ipFiltered(){const q=normTR(IP.q.trim());
+  return(IP.rows||[]).filter(r=>(!IP.store||r.e.area_id===IP.store)&&(!IP.why||r.why===IP.why)&&
+    (!q||normTR(r.e.customer).includes(q)||r.order.includes(q)||normTR(r.e.madde_kodu).includes(q)))}
+function vIptal(){
+  if(!IP.err&&!IP.loading&&(!IP.period||IP.rowsFor!==IP.period||Date.now()-IP.at>60000))ipLoad();
+  const per=IP.period||TODAY.slice(0,7);
+  const head=`<section class="panel"><div class="panel-h"><h2>İptaller · ${ymLabel(per)}</h2>
+    <div class="filters">
+      <select id="ipMonth" aria-label="Ay">${ipMonths().map(m=>`<option value="${m}" ${m===per?"selected":""}>${ymLabel(m)}</option>`).join("")}</select>
+      <select id="ipStore" aria-label="Mağaza"><option value="">Tüm mağazalar</option>${S.areas.map(a=>`<option value="${a.id}" ${a.id===IP.store?"selected":""}>${esc(a.name)}</option>`).join("")}</select>
+      <select id="ipWhy" aria-label="Neden"><option value="">Tüm nedenler</option>${Object.entries(IP_WHY).map(([k,l])=>`<option value="${k}" ${k===IP.why?"selected":""}>${l}</option>`).join("")}</select>
+      <input id="ipQ" type="search" placeholder="Müşteri, sipariş, madde kodu" value="${esc(IP.q)}" style="width:210px">
+      <button class="btn sm" id="ipRefresh" type="button">Yenile</button>
+      ${IP.rowsFor===per&&IP.rows&&IP.rows.length?`<button class="btn sm primary" id="ipXlsx" type="button">Excel indir</button>`:""}
+    </div></div>
+    <div class="hint">Günlük Kasa'ya yazılmış tüm iptal ve iadeler, <b>iptal tarihine</b> göre. İptal, AX sisteminde iptal edildiği güne yazılır; <b>Satış tarihi</b> iptal edilen asıl satışın günüdür. Düzeltme gerekirse Günlük Kasa'dan yapılır.</div></section>`;
+  const pend=IP.pending?`<div class="banner info"><span>Onay bekleyen ${IP.pending} kasa aktarımı var; sonradan iptal edilen satışlar onaylanınca burada görünür.</span><button class="btn sm" type="button" data-go="gunluk">Günlük Kasa</button></div>`:"";
+  if(IP.err)return head+`<div class="banner bad"><span>${esc(IP.err)}</span></div>`;
+  if(IP.rowsFor!==per)return head+pend+'<div class="empty">Yükleniyor…</div>';
+  const R=ipFiltered();
+  if(!R.length)return head+pend+`<div class="empty">${IP.rows.length?"Bu süzgeçle iptal yok.":"Bu ay iptal yok."}</div>`;
+  const sum=A=>A.reduce((t,r)=>t+r.e.amount,0);
+  const by=k=>R.filter(r=>r.why===k),late=R.filter(r=>r.gap!=null&&r.gap>0);
+  const kpi=(l,A,s)=>`<div class="kpi"><label>${l}</label><div class="v num">${TL(sum(A))}</div><div class="s">${fmt0.format(A.length)} satır${s?" · "+s:""}</div></div>`;
+  const areas=[...new Set(R.map(r=>r.e.area_id))];
+  return head+pend+`
+  <section class="kpis">${kpi("Toplam iptal",R,"")}${kpi("AX'te iptal",by("iptal"),"")}${kpi("Silinmiş / taşınmış",by("silinmis"),"")}${kpi("İade",by("iade"),"")}</section>
+  <section class="kpis">${kpi("Sonradan iptal",late,"satıştan sonraki bir günde")}${areas.map(a=>kpi(esc(areaName(a)),R.filter(r=>r.e.area_id===a),"")).join("")}</section>
+  <section class="panel"><div class="tbl-wrap"><table style="min-width:1100px"><thead><tr><th>İptal tarihi</th><th>Satış tarihi</th><th class="r">Gün</th><th>Mağaza</th><th>Sipariş</th><th>Müşteri</th><th>Madde kodu</th><th class="r">Adet</th><th class="r">Tutar</th><th>Ödeme</th><th>Neden</th><th>Not</th></tr></thead>
+  <tbody>${R.slice().sort((a,b)=>a.e.date<b.e.date?1:a.e.date>b.e.date?-1:a.e.id<b.e.id?1:-1).map(r=>`<tr>
+    <td class="num">${dTR(r.e.date)}</td><td class="num">${r.saleDate?dTR(r.saleDate):"—"}</td><td class="r num">${r.gap?r.gap:r.gap===0?"aynı gün":"—"}</td>
+    <td>${esc(areaName(r.e.area_id))}</td><td class="num">${esc(r.order||"—")}</td><td>${esc(r.e.customer||"")}</td><td class="num">${esc(r.e.madde_kodu||"")}</td>
+    <td class="r num">${fmt0.format(r.e.qty||0)}</td><td class="r num neg">−${TL(r.e.amount)}</td><td>${esc([r.e.pay,r.e.card,r.e.installments>1?r.e.installments+" taksit":""].filter(Boolean).join(" · "))}</td>
+    <td><span class="chip ${r.why==="iade"?"xfer":r.why==="silinmis"?"warn":"late"}">${IP_WHY[r.why]}</span></td><td class="muted" style="font-size:12px;max-width:320px">${esc(r.e.note||"")}</td></tr>`).join("")}</tbody>
+  <tfoot><tr><td colspan="8"><b>Toplam</b> · ${fmt0.format(R.length)} satır</td><td class="r num neg"><b>−${TL(sum(R))}</b></td><td colspan="3"></td></tr></tfoot></table></div></section>`;
+}
+function bindIptal(){
+  if(S.view!=="iptal")return;
+  const m=$("#ipMonth");if(m)m.onchange=()=>{IP.period=m.value;IP.rowsFor=null;render();ipLoad()};
+  const st=$("#ipStore");if(st)st.onchange=()=>{IP.store=st.value;render()};
+  const w=$("#ipWhy");if(w)w.onchange=()=>{IP.why=w.value;render()};
+  const q=$("#ipQ");if(q){q.oninput=()=>{IP.q=q.value;clearTimeout(IP.qt);IP.qt=setTimeout(()=>{render();const n=$("#ipQ");if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},300)}}
+  const rf=$("#ipRefresh");if(rf)rf.onclick=()=>{IP.rowsFor=null;render();ipLoad()};
+  const xb=$("#ipXlsx");if(xb)xb.onclick=async()=>{
+    try{await loadXLSX()}catch(e){toast(errMsg(e));return}
+    const R=ipFiltered().slice().sort((a,b)=>a.e.date<b.e.date?-1:a.e.date>b.e.date?1:0),wb=XLSX.utils.book_new();
+    const aoa=[["İptal tarihi","Satış tarihi","Gün farkı","Mağaza","Sipariş","Müşteri","Madde kodu","Adet","Tutar","Ödeme","Kart","Taksit","Neden","Not"],
+      ...R.map(r=>[dTR(r.e.date),r.saleDate?dTR(r.saleDate):"",r.gap,areaName(r.e.area_id),r.order,r.e.customer||"",r.e.madde_kodu||"",r.e.qty,-r.e.amount,r.e.pay||"",r.e.card||"",r.e.installments||"",IP_WHY[r.why],r.e.note||""])];
+    const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[12,12,9,18,10,26,14,6,14,10,12,7,26,60].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,"İptaller");
+    await afraWrite(wb,`Iptaller_${IP.period}.xlsx`,{title:"İptaller · "+ymLabel(IP.period),subtitle:"Günlük Kasa İPTAL kayıtları, iptal tarihine göre"});
+  };
+}
 /* === SADE MENÜ + YEDEK === */
 const NAV_GROUPS={grapor:[["grapor","Günlük Rapor"],["prapor","Perakende Raporu"],["satis","Aylık Satış Analizi"],["sepet","Sepet & Çapraz Satış"]],fiyat:[["fiyat","Fiyat & Komisyon"],["kullanici","Kullanıcılar"],["yedek","Yedek"]]};
-const TAB_OF={prim:"prim",sepet:"grapor",islem:"islem",satis:"grapor",prapor:"grapor",kullanici:"fiyat",yedek:"fiyat",geri:"fiyat",websip:"websip",calisan:"calisan"};
+const TAB_OF={prim:"prim",sepet:"grapor",islem:"islem",satis:"grapor",prapor:"grapor",kullanici:"fiyat",yedek:"fiyat",geri:"fiyat",websip:"websip",calisan:"calisan",iptal:"iptal"};
 function subNav(){
   const g=NAV_GROUPS[TAB_OF[S.view]||S.view];if(!g||!S.isAdmin)return"";
   return`<div class="seg" style="margin-bottom:12px" id="subNav">${g.map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${S.view===v}">${l}</button>`).join("")}</div>`;
@@ -4180,7 +4253,7 @@ function bindView(){
   const rm=$("#rm");if(rm)rm.onchange=()=>{S.rep.month=rm.value;render()};
   const rar=$("#rar");if(rar)rar.onchange=()=>{S.rep.area=rar.value;render()};
   on("#csvBtn",()=>exportCsv(filteredTx(),"afra-hareketler"));
-  bindSatis();bindGunluk();bindFiyat();bindKontrol();bindGRapor();bindSubNav();bindYedek();bindGeri();bindCalisan();bindArcelik();bindIzin();bindSevk();bindWebFiyat();bindAlis();bindWebSip();bindIslem();bindGider();bindPrim();bindSepet();
+  bindSatis();bindGunluk();bindFiyat();bindKontrol();bindGRapor();bindSubNav();bindYedek();bindGeri();bindCalisan();bindArcelik();bindIzin();bindSevk();bindWebFiyat();bindAlis();bindWebSip();bindIslem();bindGider();bindIptal();bindPrim();bindSepet();
   on("#repCsv",()=>exportCsv(realized().filter(t=>t.date.slice(0,7)===S.rep.month&&(!S.rep.area||t.area_id===S.rep.area)),"afra-rapor-"+S.rep.month));
 }
 
