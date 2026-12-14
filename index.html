@@ -598,14 +598,14 @@ const NAV_ICON=(()=>{const s=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="cu
 function navGroups(){
   if(!S.isAdmin){const g=[];PAGES.filter(p=>can(p[0])).forEach(([k,l,h,ic])=>{let x=g.find(y=>y[0]===h);if(!x)g.push(x=[h,[]]);x[1].push([k,l,ic])});return g}
   return[
-    ["Mağaza",[["gunluk","Günlük Kasa","kasa"],["iptal","İptaller","iptal"],["islem","Günlük İşlem","islem"],["gider","Giderler","gider"]]],
+    ["Mağaza",[["gunluk","Günlük Kasa","kasa"],["islem","Günlük İşlem","islem"],["gider","Giderler","gider"]]],
     ["Raporlar",[["grapor","Günlük Rapor","rapor"],["prapor","Perakende Raporu","rapor"],["satis","Aylık Satış Analizi","satis"],["sepet","Sepet & Çapraz Satış","capraz"]]],
     ["Takip",[["sevk","Sevkiyat Kontrolü","sevk"],["kontrol","Kontrol","kontrol"],["arcelik","Arçelik Ödeme","odeme"],["webfiyat","Arçelik Fiyatları","fiyat"],["alis","Alış Fiyatları","fiyat"],["calisan","Çalışanlar","kisi"]]],
     ["Web Sitesi",[["websip","Web Siparişleri","sepet"]]],
     ["Personel",[["izin","İzin Takibi","izin"],["prim","Prim Hesaplama","prim"],["kullanici","Kullanıcılar","kisi"]]],
     ["Ayarlar",[["fiyat","Fiyat & Komisyon","fiyat"],["geri","Geriye Dönük Giriş","kontrol"],["yedek","Yedek","yedek"]]]];
 }
-function navLabel(v){for(const[,items]of navGroups())for(const[k,l]of items)if(k===v)return l;return""}
+function navLabel(v){if(v==="iptal")return"İptaller";for(const[,items]of navGroups())for(const[k,l]of items)if(k===v)return l;return""}
 function setNav(open){$("#appView").classList.toggle("nav-open",open);$("#navBtn").setAttribute("aria-expanded",String(open))}
 $("#navBtn").onclick=()=>setNav(!$("#appView").classList.contains("nav-open"));
 $("#navScrim").onclick=()=>setNav(false);
@@ -723,8 +723,10 @@ function render(){
   if(!viewAllowed(S.view))S.view=firstView();
   if(!S.view){$("#pageTitle").textContent="Hoş geldiniz";$("#app").innerHTML='<div class="banner info"><span>Size henüz bir sayfa yetkisi verilmedi. Yöneticinizden yetki isteyin.</span></div>';return}
   if(!S.isAdmin&&VIEW_ONLY.has(S.view))h+='<div class="banner info"><span>Bu sayfayı görüntüleme yetkiniz var. Değişiklikleri yalnızca yöneticiler yapabilir.</span></div>';
+  if(S.view==="gunluk"||S.view==="iptal")h+=subNav();
   h+=(V[S.view]||vGunluk)();
-  document.querySelectorAll("#nav .nav-i").forEach(b=>b.dataset.v===S.view?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
+  const navCur=S.view==="iptal"?"gunluk":S.view;
+  document.querySelectorAll("#nav .nav-i").forEach(b=>b.dataset.v===navCur?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
   $("#pageTitle").textContent=navLabel(S.view)||"Günlük Kasa";
   $("#app").innerHTML=h;bindView();
 }
@@ -3330,8 +3332,8 @@ function bindIptal(){
   };
 }
 /* === SADE MENÜ + YEDEK === */
-const NAV_GROUPS={grapor:[["grapor","Günlük Rapor"],["prapor","Perakende Raporu"],["satis","Aylık Satış Analizi"],["sepet","Sepet & Çapraz Satış"]],fiyat:[["fiyat","Fiyat & Komisyon"],["kullanici","Kullanıcılar"],["yedek","Yedek"]]};
-const TAB_OF={prim:"prim",sepet:"grapor",islem:"islem",satis:"grapor",prapor:"grapor",kullanici:"fiyat",yedek:"fiyat",geri:"fiyat",websip:"websip",calisan:"calisan",iptal:"iptal"};
+const NAV_GROUPS={gunluk:[["gunluk","Günlük Kasa"],["iptal","İptaller"]],grapor:[["grapor","Günlük Rapor"],["prapor","Perakende Raporu"],["satis","Aylık Satış Analizi"],["sepet","Sepet & Çapraz Satış"]],fiyat:[["fiyat","Fiyat & Komisyon"],["kullanici","Kullanıcılar"],["yedek","Yedek"]]};
+const TAB_OF={prim:"prim",sepet:"grapor",islem:"islem",satis:"grapor",prapor:"grapor",kullanici:"fiyat",yedek:"fiyat",geri:"fiyat",websip:"websip",calisan:"calisan",iptal:"gunluk"};
 function subNav(){
   const g=NAV_GROUPS[TAB_OF[S.view]||S.view];if(!g||!S.isAdmin)return"";
   return`<div class="seg" style="margin-bottom:12px" id="subNav">${g.map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${S.view===v}">${l}</button>`).join("")}</div>`;
