@@ -2624,13 +2624,12 @@ async function akPlan(){
     const day=lb.day>TODAY?TODAY:lb.day;
     for(const x of Object.values(by)){x.orig.sort((a,b)=>String(a.ext_ref).localeCompare(String(b.ext_ref)));const e0=x.orig[0];
       const nm=/Sip\. ?(\d+)/.exec(e0.note||"");x.order=x.ax&&x.ax.order?String(x.ax.order).replace(/^1126-/,""):nm?nm[1]:"?";
-      x.saleDate=e0.date;x.area=e0.area_id;x.customer=e0.customer;x.amount=r2(x.orig.reduce((s,e)=>s+e.amount,0));x.date=day;
+      x.saleDate=e0.date;x.area=e0.area_id;x.customer=e0.customer;x.amount=r2(x.orig.reduce((s,e)=>s+e.amount,0));x.date=e0.date;
       x.block=why(x.area,x.date);x.sel=!x.block;LB.push(x)}
-    // İptal günü = satırın AX'te ilk kez iptal/kayıp göründüğü aktarım günü (önceki aktarımların geriye bakışından); bulunamazsa bu aktarımın günü
+    // HASAN 08.12: iptal SATIŞIN GİRİLDİĞİ GÜNE yazılır (x.date = satış günü). AX'te ilk kez iptal/kayıp göründüğü gün yalnızca nota bilgi olarak eklenir.
     if(LB.length){try{const{data,error}=await sb.rpc("kasa_lookback_first_seen",{p_items:LB.map(x=>({rid:x.recid,sale:x.saleDate}))});if(error)throw error;
-      const fs={};(data||[]).forEach(r=>{fs[r.rid]=r.first_seen});
-      LB.forEach(x=>{const f=fs[x.recid];if(f&&f<=day){x.date=f;x.seen=true;x.block=why(x.area,x.date);x.sel=x.sel&&!x.block}})}
-      catch(e){console.warn("kasa_lookback_first_seen",e);lbWarn=(lbWarn?lbWarn+" ":"")+"İlk görüldüğü gün hesaplanamadı; öneriler bu aktarımın günüyle tarihlendi."}}
+      const fs={};(data||[]).forEach(r=>{fs[r.rid]=r.first_seen});LB.forEach(x=>{const f=fs[x.recid];if(f&&f<=day)x.seen=f})}
+      catch(e){console.warn("kasa_lookback_first_seen",e)}}
     LB.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.saleDate<b.saleDate?-1:a.saleDate>b.saleDate?1:0);
     const nYok=LB.filter(x=>x.why==="yok").length;
     if(nYok>15){LB.forEach(x=>{if(x.why==="yok")x.sel=false});lbWarn=`AX'te bulunamayan ${nYok} satış var; bu kadar çok olması okuma sorunu olabilir. Hiçbiri işaretlenmedi, kontrol edip seçin.`}
@@ -2642,7 +2641,7 @@ async function akPlan(){
   for(const l of L){if(l.done||l.block)continue;let m={};try{m=await gkListPrices(l.date)}catch(x){}
     const lp=m[l.code];l.lp=lp||null;l.ex=lp?r2((lp.list-lp.oliz)*l.qty-l.amount):null;l.need=l.ex!=null&&l.ex>0.5;l.reason=l.need?(l.note||""):""}
   const manualWarn=[...new Set(L.filter(l=>!l.done&&!l.block&&manual[l.area+"|"+l.date]).map(l=>l.area+"|"+l.date))].map(k=>{const[a,d]=k.split("|");return`${areaName(a)} ${d.split("-").reverse().join(".")}: ${manual[k]} elle girilmiş satış`});
-  for(const l of C){if(l.state==="cancel")l.block=why(l.area||l.orig[0].area_id,l.cancelDate>TODAY?TODAY:l.cancelDate)}
+  for(const l of C){if(l.state==="cancel")l.block=why(l.area||l.orig[0].area_id,l.orig[0].date)}
   // İADELER: AX'teki iade siparişi, aynı müşterinin aynı ürünlü önceki satışını iptal eder (gerçek iade tarihiyle).
   const Rt=(AK.sales.returns||[]);
   if(Rt.length){
@@ -2716,15 +2715,15 @@ async function akPreview(){
       <td class="r num">${l.done||l.block?"":l.ex==null?'<span class="muted" title="Liste fiyatı yok">?</span>':l.need?`<span class="chip warn">${TL(l.ex)}</span>`:"0"}</td><td>${stat(l)}</td></tr>
       `).join("")}
     </tbody></table></div></div>
-    ${lb?`<div><div class="hint"><b>Sonradan iptal edilenler · son 35 gün</b> — kasada satış olarak duran ama AX sisteminde artık “İptal edildi” olan ya da hiç bulunamayan (silinmiş/başka siparişe taşınmış) satışlar. İşaretliler, AX'te <b>ilk kez iptal/kayıp göründükleri günün</b> tarihiyle İPTAL olarak yazılır. AX'te okunan ${fmt0.format(lb.rows)} satır.</div>
+    ${lb?`<div><div class="hint"><b>Sonradan iptal edilenler · son 35 gün</b> — kasada satış olarak duran ama AX sisteminde artık “İptal edildi” olan ya da hiç bulunamayan (silinmiş/başka siparişe taşınmış) satışlar. İşaretliler <b>satışın girildiği güne</b> İPTAL olarak yazılır. AX'te okunan ${fmt0.format(lb.rows)} satır.</div>
     ${lbWarn?`<div class="banner"><span>${esc(lbWarn)}</span></div>`:""}
     ${LB.length?`<div class="tbl-wrap"><table style="min-width:760px"><thead><tr><th style="width:28px"></th><th>Mağaza</th><th>Satış tarihi</th><th>Sipariş</th><th>Müşteri</th><th class="r">Tutar</th><th>AX sistemi</th><th>Durum</th></tr></thead><tbody>
     ${LB.map((x,j)=>`<tr><td><input type="checkbox" data-aklb="${j}" ${x.sel?"checked":""} ${x.block?"disabled":""} style="width:auto;margin:0;padding:0"></td><td>${x.area?esc(areaName(x.area)):"—"}</td><td class="num">${dTR(x.saleDate)}</td><td class="num">${esc(x.order)}</td><td>${esc(x.customer||"")}</td><td class="r num">${TL(x.amount)}</td>
       <td>${x.why==="iptal"?'<span class="chip late">İptal edildi</span>':'<span class="chip warn">Satır bulunamadı (silinmiş/taşınmış)</span>'}</td><td>${x.block?`<span class="chip late">${esc(x.block)}</span>`:`<span class="chip in">${dTR(x.date)} tarihli İPTAL</span>`}</td></tr>`).join("")}
     </tbody></table></div>`:'<div class="muted" style="font-size:13px">Sonradan iptal edilmiş satış yok.</div>'}</div>`:""}
     ${C.length?`<div><div class="hint"><b>İptaller</b> — AX sisteminde “İptal edildi” durumundaki satırlar. Kasada satışı olan iptal edilir; kasaya hiç girmemiş olan ne satış ne iptal olarak yazılır.</div>
-    <div class="tbl-wrap"><table style="min-width:760px"><thead><tr><th>Mağaza</th><th>Sipariş</th><th>Müşteri</th><th>Ürün</th><th class="r">Tutar</th><th>İptal tarihi</th><th>Durum</th></tr></thead><tbody>
-    ${C.map(l=>`<tr><td>${l.area?esc(areaName(l.area)):"—"}</td><td class="num">${sipNo(l.order)}</td><td>${esc(l.customer)}</td><td>${esc(l.name)}</td><td class="r num">${TL(l.amount)}</td><td class="num">${l.cancelDate?dTR(l.cancelDate):""}</td>
+    <div class="tbl-wrap"><table style="min-width:760px"><thead><tr><th>Mağaza</th><th>Sipariş</th><th>Müşteri</th><th>Ürün</th><th class="r">Tutar</th><th>İptal yazılacak gün</th><th>Durum</th></tr></thead><tbody>
+    ${C.map(l=>`<tr><td>${l.area?esc(areaName(l.area)):"—"}</td><td class="num">${sipNo(l.order)}</td><td>${esc(l.customer)}</td><td>${esc(l.name)}</td><td class="r num">${TL(l.amount)}</td><td class="num">${l.orig&&l.orig[0]?dTR(l.orig[0].date):""}</td>
       <td>${l.state==="done"?'<span class="chip off">Zaten iptal edildi</span>':l.state==="skip"?(l.manual?'<span class="chip warn">Kasada elle girilmiş satış var · Günlük Kasa\'dan elle iptal edin</span>':'<span class="chip off" title="Bu sipariş satırı AX sisteminde iptal edilmiş ve kasaya hiç girmemiş; satış da iptal de kasaya yazılmaz, sonuç sıfırdır.">AX\'te iptal edilmiş · kasaya girmez</span>'):l.block?`<span class="chip late">${esc(l.block)}</span>`:'<span class="chip late">Kasadaki satış iptal edilecek</span>'}</td></tr>`).join("")}
     </tbody></table></div></div>`:""}
     ${T.length?`<div><div class="hint"><b>Tahsilatlar</b> — önceki günlerin açık hesap / Ödero siparişlerine bugün gelen ödemeler</div>
@@ -2766,11 +2765,11 @@ async function akPreview(){
     for(const r of newR.filter(r=>r.state==="kasa")){const e=r.match.e;rows.push({area_id:e.area_id,date:r.date>TODAY?TODAY:r.date,kind:"İPTAL",cancel_of:e.id,customer:e.customer,
       note:("AX iadesi · İade sip. "+String(r.order).replace(/^1126-/,"")).slice(0,300),madde_kodu:e.madde_kodu,qty:r.qty,pay:e.pay,card:e.card,installments:e.installments,
       amount:0,rep:e.rep,discount_reason:null,ext_ref:"R:"+r.recid})}
-    for(const l of newC)l.orig.forEach((e,k)=>rows.push({area_id:e.area_id,date:l.cancelDate>TODAY?TODAY:l.cancelDate,kind:"İPTAL",cancel_of:e.id,customer:e.customer,
+    for(const l of newC)l.orig.forEach((e,k)=>rows.push({area_id:e.area_id,date:e.date,kind:"İPTAL",cancel_of:e.id,customer:e.customer,
       note:("Dynamics iptali · Sip. "+String(l.order).replace(/^1126-/,"")).slice(0,300),madde_kodu:e.madde_kodu,qty:e.qty,pay:e.pay,card:e.card,installments:e.installments,
       amount:e.amount,rep:e.rep,discount_reason:null,ext_ref:"I:"+l.recid+(k?"#"+k:"")}));
-    for(const x of lbSel())x.orig.forEach((e,k)=>rows.push({area_id:e.area_id,date:x.date,kind:"İPTAL",cancel_of:e.id,customer:e.customer,
-      note:("Dynamics iptali · Sip. "+x.order+" · "+(x.why==="iptal"?"AX'te sonradan iptal edildi":"AX'te satır silinmiş/başka güne taşınmış")+" · "+dTR(e.date)+" satışı"+(x.seen?" · AX'te ilk görüldüğü gün "+dTR(x.date):"")).slice(0,300),
+    for(const x of lbSel())x.orig.forEach((e,k)=>rows.push({area_id:e.area_id,date:e.date,kind:"İPTAL",cancel_of:e.id,customer:e.customer,
+      note:("Dynamics iptali · Sip. "+x.order+" · "+(x.why==="iptal"?"AX'te sonradan iptal edildi":"AX'te satır silinmiş/başka güne taşınmış")+" · "+dTR(e.date)+" satışı"+(x.seen?" · AX'te ilk görüldüğü gün "+dTR(x.seen):"")).slice(0,300),
       madde_kodu:e.madde_kodu,qty:e.qty,pay:e.pay,card:e.card,installments:e.installments,amount:e.amount,rep:e.rep,discount_reason:null,ext_ref:"I:"+x.recid+(k?"#"+k:"")}));
     for(const t of newT){const p=t.p;rows.push({area_id:p.area,date:p.date,kind:"TAHSİLAT",customer:p.customer||null,
       note:("Sip. "+String(p.order).replace(/^1126-/,"")+" · "+p.odeme).slice(0,300),madde_kodu:null,qty:1,pay:p.pay,
@@ -3294,7 +3293,7 @@ function vIptal(){
       <button class="btn sm" id="ipRefresh" type="button">Yenile</button>
       ${IP.rowsFor===per&&IP.rows&&IP.rows.length?`<button class="btn sm primary" id="ipXlsx" type="button">Excel indir</button>`:""}
     </div></div>
-    <div class="hint">Günlük Kasa'ya yazılmış tüm iptal ve iadeler, <b>iptal tarihine</b> göre. İptal, AX sisteminde iptal edildiği güne yazılır; <b>Satış tarihi</b> iptal edilen asıl satışın günüdür. Düzeltme gerekirse Günlük Kasa'dan yapılır.</div></section>`;
+    <div class="hint">Günlük Kasa'ya yazılmış tüm iptal ve iadeler, <b>iptal tarihine</b> göre. İptal, <b>satışın girildiği güne</b> yazılır ve o günün cirosundan düşer; AX iadeleri ise iade gününde durur. Düzeltme gerekirse Günlük Kasa'dan yapılır.</div></section>`;
   const pend=IP.pending?`<div class="banner info"><span>Onay bekleyen ${IP.pending} kasa aktarımı var; sonradan iptal edilen satışlar onaylanınca burada görünür.</span><button class="btn sm" type="button" data-go="gunluk">Günlük Kasa</button></div>`:"";
   if(IP.err)return head+`<div class="banner bad"><span>${esc(IP.err)}</span></div>`;
   if(IP.rowsFor!==per)return head+pend+'<div class="empty">Yükleniyor…</div>';
