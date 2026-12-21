@@ -662,7 +662,7 @@ function autoSafe(){
 }
 function autoView(v){
   switch(v){
-    case"gunluk":return gkLoad(true);case"islem":return mtLoad();case"sevk":return svLoad(true);
+    case"gunluk":return Promise.all([gkLoad(true),ksLoad(true)]);case"islem":return mtLoad();case"sevk":return svLoad(true);
     case"grapor":case"prapor":return grLoad();case"kontrol":return ktLoad(true);case"arcelik":return arLoad(true);
     case"websip":return wsLoad(true);case"prim":return prLoad();default:return null;
   }
@@ -2593,10 +2593,12 @@ async function akPlan(){
   // tahsilat: bu dosyada satışı olmayan siparişlere gelen ödemeler (VAD hariç) + fazla ödeme
   const T=[];
   P.forEach(p=>{if(p.pay==="AH")return;if(!p.used)T.push({p,amount:p.amount,ref:"T:"+p.id+"|"+p.order+"|"+(p.pay||"?")+"|"+p.amount});else if(p.extra)T.push({p,amount:p.extra,ref:"T:"+p.id+"|"+p.order+"|"+(p.pay||"?")+"|+"+p.extra})});
+  // AX aynı işlem no + sipariş + tutarla birden çok ödeme satırı verebilir (ör. 8 eşit senet): 2. ve sonrakilerin işlem no'suna #1, #2… eklenir; ilkinin kimliği değişmez
+  {const seen={};T.forEach(t=>{const k=t.ref,n=seen[k]||0;seen[k]=n+1;if(n)t.ref="T:"+t.p.id+"#"+n+k.slice(2+t.p.id.length)})}
   // daha önce aktarılanlar ve elle girilmiş satışlar
   const dates=[...L.map(l=>l.date),...T.map(t=>t.p.date)].filter(Boolean).sort();
   const ex=dates.length?await gkFetch("daily_entries",q=>q.gte("date",dates[0]).lte("date",dates[dates.length-1]),"created_at"):[];
-  const refs=new Set(ex.filter(e=>e.ext_ref).map(e=>e.ext_ref.split("#")[0]));
+  const refs=new Set(ex.filter(e=>e.ext_ref).map(e=>e.ext_ref.split("#")[0]));const refsT=new Set(ex.filter(e=>e.ext_ref).map(e=>e.ext_ref));
   const manual={};ex.filter(e=>!e.ext_ref&&e.kind==="SATIŞ").forEach(e=>{const k=e.area_id+"|"+e.date;manual[k]=(manual[k]||0)+1});
   // iptaller: kasada satışı varsa İPTAL kaydı, yoksa (satılıp aynı gün iptal) aktarılmaz
   const cRefs=C.flatMap(l=>["S:"+l.recid,"S:"+l.recid+"#1","S:"+l.recid+"#2"]);
@@ -2636,7 +2638,7 @@ async function akPlan(){
     if(!lb.ok)lbWarn=(lbWarn?lbWarn+" ":"")+"Geriye bakış okuması eksiksiz doğrulanmadı: yalnızca AX'te 'İptal edildi' görünenler önerildi, silinmiş/taşınmış satır kontrolü yapılmadı.";
   }
   for(const l of L){l.done=refs.has("S:"+l.recid);l.block=l.done?null:why(l.area,l.date)}
-  for(const t of T){t.done=refs.has(t.ref);t.block=t.done?null:why(t.p.area,t.p.date)}
+  for(const t of T){t.done=refsT.has(t.ref);t.block=t.done?null:why(t.p.area,t.p.date)}
   // liste fiyatı / ekstra indirim
   for(const l of L){if(l.done||l.block)continue;let m={};try{m=await gkListPrices(l.date)}catch(x){}
     const lp=m[l.code];l.lp=lp||null;l.ex=lp?r2((lp.list-lp.oliz)*l.qty-l.amount):null;l.need=l.ex!=null&&l.ex>0.5;l.reason=l.need?(l.note||""):""}
