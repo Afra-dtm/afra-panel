@@ -1,3 +1,10 @@
+# Eski afra-panel.netlify.app adresi asıl siteye yönlenir (hesapsepeti.net GitHub Pages, bu dosyayı kullanmaz)
+[[redirects]]
+  from = "/*"
+  to = "https://hesapsepeti.net/:splat"
+  status = 301
+  force = true
+
 [build]
   publish = "."
   command = "for f in icons/*.b64; do base64 -d \"$f\" > \"${f%.b64}\"; done"
