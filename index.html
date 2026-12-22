@@ -600,7 +600,7 @@ function navGroups(){
   return[
     ["Mağaza",[["gunluk","Günlük Kasa","kasa"],["islem","Günlük İşlem","islem"],["gider","Giderler","gider"]]],
     ["Raporlar",[["grapor","Günlük Rapor","rapor"],["prapor","Perakende Raporu","rapor"],["satis","Aylık Satış Analizi","satis"],["sepet","Sepet & Çapraz Satış","capraz"]]],
-    ["Takip",[["sevk","Sevkiyat Kontrolü","sevk"],["kontrol","Kontrol","kontrol"],["arcelik","Arçelik Ödeme","odeme"],["webfiyat","Arçelik Fiyatları","fiyat"],["alis","Alış Fiyatları","fiyat"],["calisan","Çalışanlar","kisi"]]],
+    ["Takip",[["sevk","Sevkiyat Kontrolü","sevk"],["bodk","BOD Karşılaştırma","kontrol"],["kontrol","Kontrol","kontrol"],["arcelik","Arçelik Ödeme","odeme"],["webfiyat","Arçelik Fiyatları","fiyat"],["alis","Alış Fiyatları","fiyat"],["calisan","Çalışanlar","kisi"]]],
     ["Web Sitesi",[["websip","Web Siparişleri","sepet"]]],
     ["Personel",[["izin","İzin Takibi","izin"],["prim","Prim Hesaplama","prim"],["kullanici","Kullanıcılar","kisi"]]],
     ["Ayarlar",[["fiyat","Fiyat & Komisyon","fiyat"],["geri","Geriye Dönük Giriş","kontrol"],["yedek","Yedek","yedek"]]]];
@@ -719,7 +719,7 @@ const creatorName=id=>{const p=S.profiles.find(x=>x.id===id);return p?(p.full_na
 function render(){
   let h="";
   if(!S.isAdmin&&!S.areas.length)h+=`<div class="banner info">Size henüz bir mağaza atanmamış. Kayıt girebilmek için yöneticinizden yetki isteyin.</div>`;
-  const V={ozet:vOzet,planli:vPlanli,hareket:vHareket,hesap:vHesap,rapor:vRapor,satis:vSatis,gunluk:vGunluk,islem:vIslem,grapor:()=>vGRapor("analiz"),prapor:()=>vGRapor("perakende"),kontrol:vKontrol,fiyat:vFiyat,kullanici:vKullanici,yedek:vYedek,geri:vGeri,calisan:vCalisan,arcelik:vArcelik,izin:vIzin,sevk:vSevk,webfiyat:vWebFiyat,alis:vAlis,websip:vWebSip,gider:vGider,prim:vPrim,sepet:vSepet,iptal:vIptal};
+  const V={ozet:vOzet,planli:vPlanli,hareket:vHareket,hesap:vHesap,rapor:vRapor,satis:vSatis,gunluk:vGunluk,islem:vIslem,grapor:()=>vGRapor("analiz"),prapor:()=>vGRapor("perakende"),kontrol:vKontrol,fiyat:vFiyat,kullanici:vKullanici,yedek:vYedek,geri:vGeri,calisan:vCalisan,arcelik:vArcelik,izin:vIzin,sevk:vSevk,bodk:vBodk,webfiyat:vWebFiyat,alis:vAlis,websip:vWebSip,gider:vGider,prim:vPrim,sepet:vSepet,iptal:vIptal};
   if(!viewAllowed(S.view))S.view=firstView();
   if(!S.view){$("#pageTitle").textContent="Hoş geldiniz";$("#app").innerHTML='<div class="banner info"><span>Size henüz bir sayfa yetkisi verilmedi. Yöneticinizden yetki isteyin.</span></div>';return}
   if(!S.isAdmin&&VIEW_ONLY.has(S.view))h+='<div class="banner info"><span>Bu sayfayı görüntüleme yetkiniz var. Değişiklikleri yalnızca yöneticiler yapabilir.</span></div>';
@@ -3334,7 +3334,7 @@ function bindIptal(){
 }
 /* === SADE MENÜ + YEDEK === */
 const NAV_GROUPS={gunluk:[["gunluk","Günlük Kasa"],["iptal","İptaller"]],grapor:[["grapor","Günlük Rapor"],["prapor","Perakende Raporu"],["satis","Aylık Satış Analizi"],["sepet","Sepet & Çapraz Satış"]],fiyat:[["fiyat","Fiyat & Komisyon"],["kullanici","Kullanıcılar"],["yedek","Yedek"]]};
-const TAB_OF={prim:"prim",sepet:"grapor",islem:"islem",satis:"grapor",prapor:"grapor",kullanici:"fiyat",yedek:"fiyat",geri:"fiyat",websip:"websip",calisan:"calisan",iptal:"gunluk"};
+const TAB_OF={bodk:"bodk",prim:"prim",sepet:"grapor",islem:"islem",satis:"grapor",prapor:"grapor",kullanici:"fiyat",yedek:"fiyat",geri:"fiyat",websip:"websip",calisan:"calisan",iptal:"gunluk"};
 function subNav(){
   const g=NAV_GROUPS[TAB_OF[S.view]||S.view];if(!g||!S.isAdmin)return"";
   return`<div class="seg" style="margin-bottom:12px" id="subNav">${g.map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${S.view===v}">${l}</button>`).join("")}</div>`;
@@ -4256,7 +4256,7 @@ function bindView(){
   const rm=$("#rm");if(rm)rm.onchange=()=>{S.rep.month=rm.value;render()};
   const rar=$("#rar");if(rar)rar.onchange=()=>{S.rep.area=rar.value;render()};
   on("#csvBtn",()=>exportCsv(filteredTx(),"afra-hareketler"));
-  bindSatis();bindGunluk();bindFiyat();bindKontrol();bindGRapor();bindSubNav();bindYedek();bindGeri();bindCalisan();bindArcelik();bindIzin();bindSevk();bindWebFiyat();bindAlis();bindWebSip();bindIslem();bindGider();bindIptal();bindPrim();bindSepet();
+  bindSatis();bindGunluk();bindFiyat();bindKontrol();bindGRapor();bindSubNav();bindYedek();bindGeri();bindCalisan();bindArcelik();bindIzin();bindSevk();bindBodk();bindWebFiyat();bindAlis();bindWebSip();bindIslem();bindGider();bindIptal();bindPrim();bindSepet();
   on("#repCsv",()=>exportCsv(realized().filter(t=>t.date.slice(0,7)===S.rep.month&&(!S.rep.area||t.area_id===S.rep.area)),"afra-rapor-"+S.rep.month));
 }
 
@@ -5162,6 +5162,87 @@ function bindSevk(){
     const{error}=await sb.from("shipments").update({note:v}).eq("id",r.id);if(error){toast(errMsg(error));return}r.note=v;toast("Not kaydedildi")};
     i.onblur=save;i.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();i.blur()}}});
 }
+/* === BOD KARŞILAŞTIRMA === BOD depo çıkışı ↔ TH iş emri ↔ sevkiyat raporu (salt okunur; veriyi AX okuma görevi yazar) */
+const BK_START="2026-12-22";
+const BK={date:TODAY<BK_START?BK_START:TODAY,loadedFor:null,loading:false,err:"",rows:[],scan:null,only:true};
+const bkN=s=>String(s||"").replace(/\s+/g," ").trim().toLocaleUpperCase("tr");
+const bkKey=r=>(r.order_no||"")+"|"+(r.item_code||"");
+const bkCancelled=r=>/iptal/i.test(String(r.status||"").toLocaleLowerCase("tr"));
+/* D günü için: çıkış ve randevu D-1…D+1 aralığında aranır; daha eski çıkışlar yalnızca açıklama için kullanılır */
+/* aralığın başı: bir gün önce; bir gün önce pazarsa cumartesi */
+const bkFrom=D=>{const x=addDays(parse(D),-1);return iso(x.getDay()===0?addDays(x,-1):x)};
+function bkCompare(D,moves,th,ships){
+  const p=bkFrom(D),n=iso(addDays(parse(D),1)),inW=d=>d>=p&&d<=n,out=[];
+  const mv=moves.filter(m=>m.kind==="musteri"&&m.move_date<=n),tl=th.filter(t=>!bkCancelled(t)&&t.depot==="BODIST-AVR");
+  const pick=(L,k,used)=>L.find(x=>!used.has(x)&&bkKey(x)===k);
+  const uM=new Set(),uT=new Set(),S0=ships.filter(s=>s.ship_date===D&&s.depot_type==="BOD"&&!s.manual);
+  const add=(lv,type,s,m,t,text)=>{const b=s||m||t;out.push({lv,type,customer:b.customer,product:b.product,item_code:b.item_code,order_no:b.order_no,out:m?m.move_date:"",appt:t?t.appt_date||"":"",status:t?t.status:"",ship:s?s.ship_date:"",text})};
+  for(const s of S0){
+    const k=bkKey(s),m=pick([...mv].sort((a,b)=>b.move_date.localeCompare(a.move_date)),k,uM),t=pick(tl,k,uT);if(m)uM.add(m);if(t)uT.add(t);
+    if(!m){const near=mv.find(x=>!uM.has(x)&&inW(x.move_date)&&(x.order_no===s.order_no||bkN(x.customer)===bkN(s.customer))&&!S0.some(z=>bkKey(z)===bkKey(x)));
+      if(near){uM.add(near);add("bad","Ürün farklı",s,near,t,`BOD'dan çıkan: ${near.product} (${near.item_code}) · sevkiyatta: ${s.product} (${s.item_code})`)}
+      else add("bad","BOD çıkışı yok",s,null,t,"Sevkiyatta var, BOD depodan çıkış kaydı bulunamadı");continue}
+    if(bkN(m.customer)!==bkN(s.customer)){add("bad","Müşteri adı farklı",s,m,t,`BOD: ${m.customer} · sevkiyat: ${s.customer}`);continue}
+    if(!t){add("bad","TH iş emri yok",s,m,null,"Sevkiyatta var, geçerli TH iş emri bulunamadı");continue}
+    if(t.appt_date!==D){add("warn","Randevu değişmiş",s,m,t,`Sevkiyat günü ${svDot(D)}, TH randevusu ${t.appt_date?svDot(t.appt_date):"yok"}`);continue}
+    if(!inW(m.move_date)){add("warn","Çıkış daha eski",s,m,t,`BOD çıkışı ${svDot(m.move_date)}; bir gün önceki aralığın dışında`);continue}
+    add("ok","Tuttu",s,m,t,"");
+  }
+  const other=k=>ships.find(x=>x.ship_date!==D&&bkKey(x)===k&&!x.manual);
+  for(const m of mv.filter(x=>inW(x.move_date)&&!uM.has(x))){
+    const k=bkKey(m),t=pick(tl,k,uT),o=other(k);if(t)uT.add(t);
+    if(o&&t&&t.appt_date===o.ship_date){add("info","Başka günün sevkiyatı",null,m,t,`${svDot(o.ship_date)} sevkiyatında var`);continue}
+    if(!t)add("bad","TH iş emri yok",null,m,null,"BOD'dan çıkmış, geçerli TH iş emri ve bu günün sevkiyatı yok");
+    else if(!t.appt_date)add("warn","Randevu yok",null,m,t,"BOD'dan çıkmış, TH randevusu verilmemiş");
+    else if(t.appt_date>D)add("info","Randevusu ileri tarihte",null,m,t,`TH randevusu ${svDot(t.appt_date)}`);
+    else add("bad","Sevkiyatta yok",null,m,t,`TH randevusu ${svDot(t.appt_date)}, sevkiyat raporunda yok`);
+  }
+  for(const t of tl.filter(x=>!uT.has(x)&&x.appt_date&&x.appt_date>=p&&x.appt_date<=D)){
+    const k=bkKey(t);if(ships.some(s=>bkKey(s)===k&&s.ship_date>=t.appt_date&&!s.manual))continue;
+    const m=mv.find(x=>bkKey(x)===k);
+    add("bad","Sevkiyatta yok",null,m,t,`TH randevusu ${svDot(t.appt_date)}, sevkiyat raporunda yok${m?` · BOD çıkışı ${svDot(m.move_date)}`:" · BOD çıkışı da yok"}`);
+  }
+  const w={bad:0,warn:1,info:2,ok:3};return out.sort((a,b)=>w[a.lv]-w[b.lv]||a.type.localeCompare(b.type,"tr")||String(a.customer).localeCompare(String(b.customer),"tr"));
+}
+async function bkLoad(force){
+  if(BK.loading||(!force&&BK.loadedFor===BK.date))return;BK.loading=true;BK.err="";const D=BK.date;
+  try{
+    const from=iso(addDays(parse(D),-21)),to=iso(addDays(parse(D),1));
+    const get=async(tb,f)=>{let L=[];for(let i=0;;i+=1000){const{data,error}=await f(sb.from(tb).select("*")).range(i,i+999);if(error)throw error;L=L.concat(data);if(data.length<1000)return L}};
+    const[m,t,s,sc]=await Promise.all([get("bod_moves",q=>q.gte("move_date",from).lte("move_date",to).order("id")),get("th_orders",q=>q.gte("opened",from).order("id")),
+      get("shipments",q=>q.gte("ship_date",from).lte("ship_date",to).order("id")),get("bod_scans",q=>q.eq("day",D).order("id",{ascending:false}))]);
+    if(BK.date!==D){BK.loading=false;return bkLoad(true)}
+    BK.scan=sc[0]||null;BK.rows=BK.scan?bkCompare(D,m,t,s):[];BK.store=m.filter(x=>x.kind==="magaza"&&x.move_date>=bkFrom(D)).length;BK.loadedFor=D;
+  }catch(e){BK.err=errMsg(e);BK.loadedFor=D}
+  BK.loading=false;if(S.view==="bodk")render();
+}
+function vBodk(){
+  const head=`<section class="panel"><div class="panel-h"><div><div class="muted" style="font-size:12px;font-weight:600">Sevkiyat günü</div><h2 style="font-size:22px">${svDayLabel(BK.date)}</h2>
+    <div class="muted" style="font-size:13px">BOD çıkışı ve TH randevusu ${svDot(bkFrom(BK.date))} – ${svDot(iso(addDays(parse(BK.date),1)))} arasında aranır${BK.scan?` · AX okuması ${new Date(BK.scan.fetched_at).toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}`:""}</div></div>
+    <div class="filters"><div class="dnav"><button class="btn sm" id="bkPrev" type="button" aria-label="Önceki gün" ${BK.date<=BK_START?"disabled":""}>‹</button><input type="date" id="bkDate" min="${BK_START}" value="${BK.date}"><button class="btn sm" id="bkNext" type="button" aria-label="Sonraki gün">›</button></div>
+    <button class="btn sm" id="bkRef" type="button">↻ Yenile</button>${BK.rows.length?`<button class="btn sm" id="bkXlsx" type="button">Excel indir</button>`:""}</div></div></section>`;
+  if(BK.loadedFor!==BK.date){bkLoad();return head+`<div class="empty">Yükleniyor…</div>`}
+  if(BK.err)return head+`<div class="banner bad"><span>${esc(BK.err)}</span></div>`;
+  if(!BK.scan)return head+`<div class="empty">${svDot(BK.date)} için AX'ten BOD ve TH okuması yapılmamış.</div>`;
+  const c=l=>BK.rows.filter(r=>r.lv===l).length,L=BK.rows.filter(r=>!BK.only||r.lv!=="ok"),cls={bad:"late",warn:"warn",info:"off",ok:"in"},d=x=>x?svDot(x):'<span class="muted">—</span>';
+  return head+`<section class="kpis">
+    <div class="kpi"><label>Tutan</label><div class="v num pos">${c("ok")}</div><div class="s">müşteri, ürün ve sipariş aynı</div></div>
+    <div class="kpi"><label>Tutmayan</label><div class="v num ${c("bad")?"neg":""}">${c("bad")}</div><div class="s">işlem gerekiyor</div></div>
+    <div class="kpi"><label>Tarihi farklı</label><div class="v num">${c("warn")}</div><div class="s">çıkış eski ya da randevu değişmiş</div></div>
+    <div class="kpi"><label>Başka gün</label><div class="v num">${c("info")}</div><div class="s">mağazaya giden ${BK.store||0} ürün hariç</div></div></section>
+  <div class="filters"><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="bkOnly" style="width:auto;margin:0;flex:none;padding:0" ${BK.only?"checked":""}> Tutanları gizle</label></div>
+  ${L.length?`<section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Sonuç</th><th>Müşteri</th><th>Ürün</th><th>Sipariş</th><th>BOD çıkışı</th><th>TH randevusu</th><th>TH durumu</th><th>Sevkiyat</th><th>Açıklama</th></tr></thead><tbody>
+  ${L.map(r=>`<tr><td><span class="chip ${cls[r.lv]}">${esc(r.type)}</span></td><td><b style="font-weight:600">${esc(bkN(r.customer))}</b></td><td>${esc(r.product||"")}<div class="muted num" style="font-size:11px">${esc(r.item_code||"")}</div></td><td class="num" style="font-size:12px">${esc(r.order_no||"")}</td><td class="num">${d(r.out)}</td><td class="num">${d(r.appt)}</td><td style="font-size:12px">${esc(r.status||"")}</td><td class="num">${d(r.ship)}</td><td style="font-size:12px;white-space:normal;min-width:200px">${esc(r.text)}</td></tr>`).join("")}
+  </tbody></table></div></section>`:`<div class="empty">Tutmayan satır yok.</div>`}`;
+}
+function bindBodk(){
+  if(S.view!=="bodk")return;const on=(s,f)=>{const e=$(s);if(e)e.onclick=f},set=d=>{if(!d)return;BK.date=d<BK_START?BK_START:d;BK.scan=null;BK.rows=[];render()};
+  on("#bkPrev",()=>set(iso(addDays(parse(BK.date),-1))));on("#bkNext",()=>set(iso(addDays(parse(BK.date),1))));const i=$("#bkDate");if(i)i.onchange=()=>set(i.value);
+  on("#bkRef",()=>{BK.loadedFor=null;render()});const o=$("#bkOnly");if(o)o.onchange=()=>{BK.only=o.checked;render()};
+  on("#bkXlsx",async()=>{await loadXLSX();const ws=XLSX.utils.aoa_to_sheet([["Sonuç","Müşteri","Ürün","Madde kodu","Sipariş","BOD çıkışı","TH randevusu","TH durumu","Sevkiyat","Açıklama"],...BK.rows.map(r=>[r.type,bkN(r.customer),r.product||"",r.item_code||"",r.order_no||"",r.out?svDot(r.out):"",r.appt?svDot(r.appt):"",r.status||"",r.ship?svDot(r.ship):"",r.text])]);
+    ws["!cols"]=[22,26,18,15,14,12,13,24,12,54].map(w=>({wch:w}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"BOD Karşılaştırma");afraWrite(wb,`BOD_Karsilastirma_${BK.date}.xlsx`,{title:"BOD Karşılaştırma · "+svDot(BK.date)})});
+}
+
 const SV_COLS={ship_date:["randevu tarihi","sevkiyat tarihi"],ship_time:["randevu saati","randevu","saat"],store:["satis magazasi","magaza"],depot:["cikis deposu","depo"],depot_type:["depo tipi"],
   customer:["musteri","musteri adi"],order_no:["satis siparisi","siparis no","satis siparis no"],work_order:["is emri no","is emri"],order_date:["siparis tarihi"],item_code:["madde kodu","urun kodu"],
   product:["urun","urun adi","madde adi"],amount:["tutar tl","tutar"],rep:["satis temsilcisi","temsilci"],wo_status:["is emri durumu","durum"],invoice_no:["fatura no","fatura"],description:["aciklama"],cust_account:["musteri hesabi","musteri hesap no"]};
