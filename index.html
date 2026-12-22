@@ -5168,6 +5168,8 @@ const BK={date:TODAY<BK_START?BK_START:TODAY,loadedFor:null,loading:false,err:""
 const bkN=s=>String(s||"").replace(/\s+/g," ").trim().toLocaleUpperCase("tr");
 const bkKey=r=>(r.order_no||"")+"|"+(r.item_code||"");
 const bkCancelled=r=>/iptal/i.test(String(r.status||"").toLocaleLowerCase("tr"));
+/* "Başvuru" durumunda AX'teki randevu saati gerçek randevu değil, kaydın açıldığı andır */
+const bkUnset=t=>bkN(t.status)==="BAŞVURU",BK_UNSET="TH durumu Başvuru: servis randevuyu henüz vermemiş, görünen tarih kesin değil";
 /* D günü için: çıkış ve randevu D-1…D+1 aralığında aranır; daha eski çıkışlar yalnızca açıklama için kullanılır */
 /* aralığın başı: bir gün önce; bir gün önce pazarsa cumartesi */
 const bkFrom=D=>{const x=addDays(parse(D),-1);return iso(x.getDay()===0?addDays(x,-1):x)};
@@ -5185,6 +5187,7 @@ function bkCompare(D,moves,th,ships){
     if(bkN(m.customer)!==bkN(s.customer)){add("bad","Müşteri adı farklı",s,m,t,`BOD: ${m.customer} · sevkiyat: ${s.customer}`);continue}
     if(!t){add("bad","TH iş emri yok",s,m,null,"Sevkiyatta var, geçerli TH iş emri bulunamadı");continue}
     if(t.appt_date!==D){add("warn","Randevu değişmiş",s,m,t,`Sevkiyat günü ${svDot(D)}, TH randevusu ${t.appt_date?svDot(t.appt_date):"yok"}`);continue}
+    if(bkUnset(t)){add("warn","Randevu kesinleşmemiş",s,m,t,BK_UNSET);continue}
     if(!inW(m.move_date)){add("warn","Çıkış daha eski",s,m,t,`BOD çıkışı ${svDot(m.move_date)}; bir gün önceki aralığın dışında`);continue}
     add("ok","Tuttu",s,m,t,"");
   }
@@ -5193,6 +5196,7 @@ function bkCompare(D,moves,th,ships){
     const k=bkKey(m),t=pick(tl,k,uT),o=other(k);if(t)uT.add(t);
     if(o&&t&&t.appt_date===o.ship_date){add("info","Başka günün sevkiyatı",null,m,t,`${svDot(o.ship_date)} sevkiyatında var`);continue}
     if(!t)add("bad","TH iş emri yok",null,m,null,"BOD'dan çıkmış, geçerli TH iş emri ve bu günün sevkiyatı yok");
+    else if(bkUnset(t))add("warn","Randevu kesinleşmemiş",null,m,t,BK_UNSET);
     else if(!t.appt_date)add("warn","Randevu yok",null,m,t,"BOD'dan çıkmış, TH randevusu verilmemiş");
     else if(t.appt_date>D)add("info","Randevusu ileri tarihte",null,m,t,`TH randevusu ${svDot(t.appt_date)}`);
     else add("bad","Sevkiyatta yok",null,m,t,`TH randevusu ${svDot(t.appt_date)}, sevkiyat raporunda yok`);
@@ -5200,6 +5204,7 @@ function bkCompare(D,moves,th,ships){
   for(const t of tl.filter(x=>!uT.has(x)&&x.appt_date&&x.appt_date>=p&&x.appt_date<=D)){
     const k=bkKey(t);if(ships.some(s=>bkKey(s)===k&&s.ship_date>=t.appt_date&&!s.manual))continue;
     const m=mv.find(x=>bkKey(x)===k);
+    if(bkUnset(t)){if(m)add("warn","Randevu kesinleşmemiş",null,m,t,BK_UNSET+"; ürün BOD'dan çıkmış, sevkiyatta yok");continue}
     add("bad","Sevkiyatta yok",null,m,t,`TH randevusu ${svDot(t.appt_date)}, sevkiyat raporunda yok${m?` · BOD çıkışı ${svDot(m.move_date)}`:" · BOD çıkışı da yok"}`);
   }
   const w={bad:0,warn:1,info:2,ok:3};return out.sort((a,b)=>w[a.lv]-w[b.lv]||a.type.localeCompare(b.type,"tr")||String(a.customer).localeCompare(String(b.customer),"tr"));
@@ -5228,7 +5233,7 @@ function vBodk(){
   return head+`<section class="kpis">
     <div class="kpi"><label>Tutan</label><div class="v num pos">${c("ok")}</div><div class="s">müşteri, ürün ve sipariş aynı</div></div>
     <div class="kpi"><label>Tutmayan</label><div class="v num ${c("bad")?"neg":""}">${c("bad")}</div><div class="s">işlem gerekiyor</div></div>
-    <div class="kpi"><label>Tarihi farklı</label><div class="v num">${c("warn")}</div><div class="s">çıkış eski ya da randevu değişmiş</div></div>
+    <div class="kpi"><label>Takip edilecek</label><div class="v num">${c("warn")}</div><div class="s">çıkış eski, randevu değişmiş ya da kesinleşmemiş</div></div>
     <div class="kpi"><label>Başka gün</label><div class="v num">${c("info")}</div><div class="s">mağazaya giden ${BK.store||0} ürün hariç</div></div></section>
   <div class="filters"><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="bkOnly" style="width:auto;margin:0;flex:none;padding:0" ${BK.only?"checked":""}> Tutanları gizle</label></div>
   ${L.length?`<section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Sonuç</th><th>Müşteri</th><th>Ürün</th><th>Sipariş</th><th>BOD çıkışı</th><th>TH randevusu</th><th>TH durumu</th><th>Sevkiyat</th><th>Açıklama</th></tr></thead><tbody>
