@@ -2193,7 +2193,7 @@ function openIptal(){
     <div class="err" id="ipErr" hidden></div>
     <div class="actions"><div class="right"><button type="button" class="btn" data-cancel>Vazgeç</button><button type="submit" class="btn danger" id="ipGo" disabled>Seçilenleri iptal et</button></div></div>`,"ipForm");
   const showErr=m=>{const x=$("#ipErr");x.textContent=m;x.hidden=!m};
-  const rem=r=>Math.round((r.qty-r.done)*1000)/1000;
+  const rem=r=>Math.round((r.qty-r.done)*1e4)/1e4; /* kasadaki adet 4 küsurat; 3 haneye yuvarlanırsa tam iptal "kalan adedi aşıyor" diye reddediliyordu */
   const qOf=r=>{const v=st.qty[r.id];return v==null?rem(r):v};
   const amtFor=r=>{const q=qOf(r);if(!(q>0))return 0;return q>=rem(r)-1e-4?Math.round((r.amount-r.doneAmt)*100)/100:Math.round(r.amount*q/r.qty*100)/100};
   const prodOf=r=>r.madde_kodu?(GK.prodMap[r.madde_kodu]||{}).urun||r.madde_kodu:(r.note||"—");
@@ -2214,15 +2214,15 @@ function openIptal(){
     el.innerHTML=`<div class="tbl-wrap"><table style="min-width:0;width:100%"><thead><tr><th style="width:28px"><input type="checkbox" id="ip-all" title="Tümünü seç (toplu iptal)" aria-label="Tümünü seç" ${open.length&&open.every(r=>st.sel[r.id])?"checked":""} ${open.length?"":"disabled"}></th><th>Satış</th><th>Ürün</th><th class="r">Adet</th><th class="r">İade</th></tr></thead>
       <tbody>${st.rows.map(r=>{const k=rem(r);
         const who=`<b class="num">${dTR(r.date)}</b><div class="muted" style="font-size:12px">${esc(r.customer||"")}${multi?" · "+esc(areaName(r.area_id)):""}</div>`;
-        if(k<=0)return`<tr><td></td><td class="muted">${who}</td><td class="muted"><span class="strike">${esc(prodOf(r))}</span><div style="font-size:12px">${payOf(r)}</div></td><td class="r muted">${fmt0.format(r.qty)}</td><td class="r"><span class="chip late">İptal edildi</span></td></tr>`;
+        if(k<=0)return`<tr><td></td><td class="muted">${who}</td><td class="muted"><span class="strike">${esc(prodOf(r))}</span><div style="font-size:12px">${payOf(r)}</div></td><td class="r muted">${gkAdetY(r.qty)}</td><td class="r"><span class="chip late">İptal edildi</span></td></tr>`;
         return`<tr><td><input type="checkbox" data-ip="${r.id}" ${st.sel[r.id]?"checked":""} aria-label="Seç"></td><td>${who}</td>
-          <td>${esc(prodOf(r))}<div class="muted" style="font-size:12px">${payOf(r)}${r.done?` · <span class="neg">${fmt0.format(r.done)} adedi iptal edilmiş</span>`:""}</div></td>
-          <td class="r">${k>1?`<input class="ip-q" data-ipq="${r.id}" inputmode="decimal" value="${fmt0.format(qOf(r))}" aria-label="İptal adedi"> <span class="muted">/ ${fmt0.format(k)}</span>`:fmt0.format(k)}</td>
+          <td>${esc(prodOf(r))}<div class="muted" style="font-size:12px">${payOf(r)}${r.done?` · <span class="neg">${gkAdetY(r.done)} adedi iptal edilmiş</span>`:""}</div></td>
+          <td class="r">${k>1?`<input class="ip-q" data-ipq="${r.id}" inputmode="decimal" value="${gkAdetY(qOf(r))}" aria-label="İptal adedi"> <span class="muted">/ ${gkAdetY(k)}</span>`:gkAdetY(k)}</td>
           <td class="r num" id="ipa-${r.id}">${TL(amtFor(r))}</td></tr>`}).join("")}</tbody></table></div>
       <div class="hint">İptal edilecek ürünleri işaretleyin. Başlıktaki kutu ile tüm ürünleri birlikte (toplu) seçebilirsiniz. Birden fazla adetli üründe iptal adedini değiştirebilirsiniz.</div>`;
     const all=$("#ip-all");if(all)all.onchange=()=>{open.forEach(r=>st.sel[r.id]=all.checked);unarm();drawRes()};
     el.querySelectorAll("[data-ip]").forEach(c=>c.onchange=()=>{st.sel[c.dataset.ip]=c.checked;unarm();const a=$("#ip-all");if(a)a.checked=open.every(r=>st.sel[r.id]);sum()});
-    el.querySelectorAll("[data-ipq]").forEach(inp=>inp.oninput=()=>{const r=st.rows.find(x=>x.id===inp.dataset.ipq);const v=parseAmt(inp.value);st.qty[r.id]=isNaN(v)?0:v;
+    el.querySelectorAll("[data-ipq]").forEach(inp=>inp.oninput=()=>{const r=st.rows.find(x=>x.id===inp.dataset.ipq);const v=gkAdet(inp.value);st.qty[r.id]=isNaN(v)?0:v;
       const bad=!(v>0)||v>rem(r)+1e-4;inp.style.borderColor=bad?"var(--out)":"";$("#ipa-"+r.id).textContent=bad?"—":TL(amtFor(r));
       if(!bad&&!st.sel[r.id]){st.sel[r.id]=true;const c=el.querySelector(`[data-ip="${r.id}"]`);if(c)c.checked=true}unarm();sum()});
     sum();
@@ -2246,7 +2246,7 @@ function openIptal(){
     ev.preventDefault();showErr("");
     const note=$("#ip-note").value.trim(),P=picked();
     if(!P.length)return showErr("İptal edilecek ürünü seçin.");
-    for(const r of P){const q=qOf(r);if(!(q>0)||q>rem(r)+1e-4){unarm();sum();return showErr(`${prodOf(r)}: iptal adedi 1 ile ${fmt0.format(rem(r))} arasında olmalı.`)}}
+    for(const r of P){const q=qOf(r);if(!(q>0)||q>rem(r)+1e-4){unarm();sum();return showErr(`${prodOf(r)}: iptal adedi sıfırdan büyük, en çok ${gkAdetY(rem(r))} olmalı.`)}}
     if(!note){$("#ip-note").focus();unarm();sum();return showErr("İptal notu (sebebi) zorunlu.")}
     if(!st.armed){st.armed=true;sum();return}
     const btn=$("#ipGo");btn.disabled=true;btn.textContent="İptal ediliyor…";
@@ -2265,7 +2265,7 @@ function openIptalDetail(e){
   const prod=e.madde_kodu?(GK.prodMap[e.madde_kodu]||{}).urun||e.madde_kodu:"—";
   const row=(k,v)=>`<div class="mini"><span>${k}</span><span>${v}</span></div>`;
   sheet(`<h3>İptal kaydı</h3>
-    <div>${row("Müşteri",esc(e.customer||"—"))}${row("Ürün",esc(prod))}${row("İptal adedi",fmt0.format(e.qty)+(o?" / "+fmt0.format(o.qty):""))}
+    <div>${row("Müşteri",esc(e.customer||"—"))}${row("Ürün",esc(prod))}${row("İptal adedi",gkAdetY(e.qty)+(o?" / "+gkAdetY(o.qty):""))}
       ${row("İade tutarı",`<b class="num neg">−${TL(e.amount)}</b>`)}${row("Ödeme",e.pay==="KK"?esc(e.card||"Kart")+" · "+(e.installments||"?")+" taksit":PAY_L[e.pay]||e.pay)}
       ${row("İptal tarihi",dTR(e.date))}${o?row("Satış tarihi",dTR(o.date)+(o.rep?" · "+esc(o.rep):"")):""}${S.isAdmin&&creatorName(e.created_by)?row("İptali giren",esc(creatorName(e.created_by))):""}</div>
     <div class="field" style="margin-top:10px"><label>İptal notu / sebebi</label><div>${esc(e.note||"")}</div></div>
