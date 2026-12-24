@@ -4949,6 +4949,9 @@ function gdSinif(t){const r=gdBul(gdText(t),t.category),sec=GD_KATTUR[t.category
 const GD_PAY=[["N","Nakit"],["EFT","Havale / EFT"],["KK","Kredi Kartı"],["CS","Çek / Senet"]];
 const GD_PAYL=Object.fromEntries(GD_PAY);
 const GD={month:null,area:"",cat:"",st:"",q:"",tur:"sabit"};
+/* F5'ten sonra aynı ay ve sekme açılsın (yalnız bu tarayıcı sekmesi için) */
+try{const g=JSON.parse(sessionStorage.getItem("afra.gider")||"null");if(g){if(/^\d{4}-\d{2}$/.test(g.m))GD.month=g.m;if(["sabit","degisken","rapor"].includes(g.t))GD.tur=g.t}}catch(e){}
+const gdHatirla=()=>{try{sessionStorage.setItem("afra.gider",JSON.stringify({m:gdMonth(),t:GD.tur}))}catch(e){}};
 const gdMonth=()=>GD.month||(GD.month=TODAY.slice(0,7));
 const gdAll=()=>(S.txns||[]).filter(t=>t.type==="gider");
 const gdOf=m=>gdAll().filter(t=>String(t.date).slice(0,7)===m);
@@ -4972,6 +4975,7 @@ function gdOzet(L){const cols=[...S.areas.map(a=>a.id).filter(id=>L.some(t=>t.ar
   const rows=Object.entries(K).sort((a,b)=>a[0]==="Diğer"?1:b[0]==="Diğer"?-1:b[1].tot-a[1].tot);
   return{cols,rows,colTot:c=>L.filter(t=>(t.area_id||"ortak")===c).reduce((s,t)=>s+t.amount,0)}}
 function vGider(){
+  gdHatirla();
   const m=gdMonth(),all=gdOf(m),rapor=GD.tur==="rapor",tur=GD.tur==="degisken"?"degisken":"sabit",L=gdRows(tur);
   const odendi=all.filter(t=>t.status==="odendi"),bekl=all.filter(t=>t.status!=="odendi");
   const sum=A=>A.reduce((s,t)=>s+t.amount,0);
