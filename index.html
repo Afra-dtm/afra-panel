@@ -3450,9 +3450,9 @@ function nmSel(){const q=normTR(NM.q);
   const bos=x=>(NM.so==="n"||NM.so==="y")&&x.r.ml==null;return X.sort((a,b)=>{if(bos(a)||bos(b))return bos(a)-bos(b);const p=v(a),q2=v(b);return(p>q2?1:p<q2?-1:0)*NM.dir})}
 function nmGroup(X){const G={};X.forEach(x=>x.ps.forEach(p=>{const g=G[p.m]=G[p.m]||{t:nmZ(),s:{}};nmAdd(g.t,x.r,[p]);const k=nmSub(p);if(k){const y=g.s[k]=g.s[k]||{...nmZ(),sort:(p.c||"")+String(p.t||p.ay||0).padStart(3,"0")+(p.v?"b":"a")};nmAdd(y,x.r,[p])}}));
   return NM_YON.filter(m=>G[m]).map(m=>({m,t:G[m].t,s:Object.entries(G[m].s).sort((a,b)=>a[1].sort.localeCompare(b[1].sort,"tr"))}))}
-/* personel bazında satış ve iskonto; iskonto = net liste − satış, yalnız liste fiyatı bilinen satırlarda */
+/* personel bazında satış, iskonto ve komisyon sonrası kâr; iskonto = net liste − satış, yalnız liste fiyatı bilinen satırlarda */
 function nmPers(X){const G={};X.forEach(x=>{const k=x.r.rep||"Temsilci yazılmamış",g=G[k]=G[k]||{k,g:nmZ(),q:0,mz:new Set(),ly:0};nmAdd(g.g,x.r,x.ps);g.q+=+x.r.q||0;g.mz.add(x.r.mz);if(x.r.i==null)g.ly++});
-  const v={s:p=>p.g.s,i:p=>p.g.i,y:p=>p.g.li?p.g.i/p.g.li:-9}[NM.ps];return Object.values(G).sort((a,b)=>(v(a)-v(b))*NM.pdir||a.k.localeCompare(b.k,"tr"))}
+  const v={s:p=>p.g.s,i:p=>p.g.i,y:p=>p.g.li?p.g.i/p.g.li:-9,k:p=>p.g.k,n:p=>nmNet(p.g),o:p=>p.g.sm?nmNet(p.g)/p.g.sm:-9}[NM.ps];return Object.values(G).sort((a,b)=>(v(a)-v(b))*NM.pdir||a.k.localeCompare(b.k,"tr"))}
 const nmPer=()=>NM.from===NM.to?dTR(NM.from):dTR(NM.from)+" – "+dTR(NM.to);
 function vNetMal(){
   if(!NM.from){NM.from=TODAY.slice(0,8)+"01";NM.to=TODAY}
@@ -3526,11 +3526,12 @@ function nmBody(){
 function nmPersT(X,T){
   const P=nmPers(X),t0=v=>fmt0.format(v),pp=v=>v==null||!isFinite(v)?"—":pc(Math.abs(v)<.0005?0:v),ly=P.reduce((a,p)=>a+p.ly,0),Q=P.reduce((a,p)=>a+p.q,0);
   const th=(k,t)=>`<th class="r" aria-sort="${NM.ps===k?(NM.pdir>0?"ascending":"descending"):"none"}"><button type="button" class="nm-s" data-nmps="${k}">${t}${NM.ps===k?(NM.pdir>0?" ▲":" ▼"):""}</button></th>`;
-  const cell=(q,g)=>`<td class="r num">${t0(q)}</td><td class="r num"><b>${t0(g.s)}</b></td><td class="r num">${pp(T.s?g.s/T.s:null)}</td><td class="r num">${g.li?t0(g.li):"—"}</td><td class="r num">${g.li?t0(g.i):"—"}</td><td class="r num"><b>${pp(g.li?g.i/g.li:null)}</b></td>`;
-  return`<section class="panel" id="nmPers"><div class="panel-h"><h2>Personel bazında satış ve iskonto</h2><span class="meta">${nmPer()} · ada basınca rapor o kişiye göre süzülür</span></div>
-    <div class="tbl-wrap"><table class="nm-t" style="min-width:760px"><thead><tr><th>Personel</th><th>Mağaza</th><th class="r">Adet</th>${th("s","Toplam satış")}<th class="r">Satış payı</th><th class="r">Net liste</th>${th("i","İskonto (TL)")}${th("y","İskonto %")}</tr></thead>
+  const cell=(q,g)=>`<td class="r num">${t0(q)}</td><td class="r num"><b>${t0(g.s)}</b></td><td class="r num">${g.li?t0(g.i):"—"}</td><td class="r num">${pp(g.li?g.i/g.li:null)}</td><td class="r num">${t0(g.ml)}</td><td class="r num">${g.k?t0(g.k):"—"}</td><td class="r num">${g.v?t0(g.v):"—"}</td><td class="r num ${nmNet(g)<0?"neg":""}"><b>${g.sm?t0(nmNet(g)):"—"}</b></td><td class="r num ${nmNet(g)<0?"neg":""}"><b>${pp(g.sm?nmNet(g)/g.sm:null)}</b></td>`;
+  return`<section class="panel" id="nmPers"><div class="panel-h"><h2>Personel bazında satış, iskonto ve net kâr</h2><span class="meta">${nmPer()} · ada basınca rapor o kişiye göre süzülür</span></div>
+    <div class="tbl-wrap"><table class="nm-t" style="min-width:980px"><thead><tr><th>Personel</th><th>Mağaza</th><th class="r">Adet</th>${th("s","Toplam satış")}${th("i","İskonto (TL)")}${th("y","İskonto %")}<th class="r">Ürün maliyeti</th>${th("k","Komisyon")}<th class="r">Vade mal.</th>${th("n","Net kâr")}${th("o","Net kâr %")}</tr></thead>
     <tbody>${P.map(p=>`<tr><td>${p.k==="Temsilci yazılmamış"?`<span class="muted">${p.k}</span>`:`<button type="button" class="nm-s nm-p" data-nmr="${esc(p.k)}">${esc(p.k)}</button>`}</td><td class="muted">${esc([...p.mz].sort((a,b)=>a.localeCompare(b,"tr")).join(", "))}</td>${cell(p.q,p.g)}</tr>`).join("")}</tbody>
     <tfoot><tr><td colspan="2">Toplam</td>${cell(Q,T)}</tr></tfoot></table></div>
+    <div class="hint">Net kâr = satış − ürün maliyeti − kart komisyonu − senet vade maliyeti. Mağaza giderleri ve primler düşülmemiştir.${T.yok?` ABS fiyatı olmayan ${t0(T.yok)} satır (${t0(T.s-T.sm)} TL satış) kâra girmedi.`:""}</div>
     ${ly?`<div class="hint">${t0(ly)} satırın liste fiyatı bilinmiyor; satışa dahil, iskonto hesabına dahil değil.</div>`:""}</section>`}
 function bindNetMal(){
   if(S.view!=="netmal"||!$("#nmQuick"))return;
@@ -3566,8 +3567,8 @@ async function nmExcel(){
   const hd=["Satış","Net liste","İskonto %","Ürün maliyeti","Komisyon","Komisyon %","Vade maliyeti","Net maliyet","Net kâr","Net kâr %"];
   add("Özet",[["Net Maliyet Raporu",""],["Dönem",nmPer()],["Süzgeç",suz],[],["Satış",r2(T.s)],["Ürün maliyeti",r2(T.ml)],["Komisyon",r2(T.k)],["Vade maliyeti",r2(T.v)],["Net maliyet",r2(T.ml+T.k+T.v)],["Net kâr",r2(nmNet(T))],["Net kâr %",p4(T.sm?nmNet(T)/T.sm:null)],[],["ABS fiyatı olmayan satır (kâra girmedi)",T.yok]],[38,24]);
   add("Ödeme yöntemi",[["Ödeme",...hd],...G.flatMap(g=>[row(g.m,g.t),...g.s.map(([k,y])=>row("   "+k,y))]),row("Toplam",T)],[32,...hd.map(()=>15)]);
-  const P=nmPers(X),prow=(k,mz,q,g)=>[k,mz,r2(q),r2(g.s),p4(T.s?g.s/T.s:null),g.li?r2(g.li):null,g.li?r2(g.i):null,p4(g.li?g.i/g.li:null)];
-  add("Personel",[["Personel","Mağaza","Adet","Toplam satış","Satış payı %","Net liste","İskonto (TL)","İskonto %"],...P.map(p=>prow(p.k,[...p.mz].join(", "),p.q,p.g)),prow("Toplam","",P.reduce((a,p)=>a+p.q,0),T)],[26,24,8,16,13,16,15,12]);
+  const P=nmPers(X),prow=(k,mz,q,g)=>[k,mz,r2(q),r2(g.s),g.li?r2(g.li):null,g.li?r2(g.i):null,p4(g.li?g.i/g.li:null),r2(g.ml),r2(g.k),p4(g.s?g.k/g.s:null),r2(g.v),g.sm?r2(nmNet(g)):null,p4(g.sm?nmNet(g)/g.sm:null)];
+  add("Personel",[["Personel","Mağaza","Adet","Toplam satış","Net liste","İskonto (TL)","İskonto %","Ürün maliyeti","Komisyon","Komisyon %","Vade maliyeti","Net kâr","Net kâr %"],...P.map(p=>prow(p.k,[...p.mz].join(", "),p.q,p.g)),prow("Toplam","",P.reduce((a,p)=>a+p.q,0),T)],[26,24,8,16,16,15,12,16,14,13,14,15,12]);
   add("Satışlar",[["Tarih","Sipariş","Müşteri","Ürün","Mağaza","Temsilci","Adet","Ödeme yöntemi","Taksit / vade","Komisyon oranı %",...hd],
     ...X.map(({r,ps,g})=>{const n=r.ml==null;return[dTR(r.d),r.o,r.c,r.u,r.mz,r.rep,r.q,ps.map(p=>(p.m==="Banka / kredi kartı"?"Kart "+p.c:p.m)+(r.p.length>1?" "+pctTxt(p.f):"")).join(" + "),ps.map(p=>nmTv(p)||"—").join(" + "),p4(g.s?g.k/g.s:null),r2(g.s),r.li==null?null:r2(g.li),p4(g.li?g.i/g.li:null),n?null:r2(g.ml),r2(g.k),p4(g.s?g.k/g.s:null),r2(g.v),n?null:r2(g.ml+g.k+g.v),n?null:r2(nmNet(g)),n?null:p4(nmNet(g)/g.s)]})],[11,10,26,28,18,20,7,26,18,12,...hd.map(()=>13)]);
   await afraWrite(wb,`Net_Maliyet_${NM.from}_${NM.to}.xlsx`,{title:"Net Maliyet Raporu · "+nmPer(),subtitle:suz==="Yok"?"Tüm satışlar":suz,charts:[
