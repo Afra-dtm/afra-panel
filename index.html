@@ -3392,6 +3392,10 @@ function nmPlan(L,ax,kasa){
   for(const o in src.senet)src.senet[o].forEach(r=>push(o,{m:"K. Senet",a:+r.amount,d:r.due_date}));
   for(const o in src.odero)src.odero[o].forEach(r=>push(o,{m:"Ödero",t:+r.installments,a:+r.amount,k:+r.commission,v:+r.valor===1?1:0}));
   ax.filter(r=>r.src==="tahsil").forEach(r=>{const x={a:+r.amount,late:1};push(r.order_no,/NAK/.test(normTR(r.method))?{...x,m:"Nakit"}:/EFT|HAVALE/.test(normTR(r.method))?{...x,m:"Havale / EFT"}:{...x,m:"Banka / kredi kartı",c:r.card,t:+r.installments||1})});
+  /* tahsilat raporunda işlem no'su boş gelen kart tahsilatları: sipariş no gün sonu fişinden bağlanır */
+  for(const o in src.kks){const C={};src.kks[o].forEach(r=>(C[r.card]=C[r.card]||[]).push(r));
+    for(const c in C){if((T[o]||[]).some(p=>p.m==="Banka / kredi kartı"&&p.c===c)||C[c].reduce((s,r)=>s+ +r.amount,0)<1)continue;
+      C[c].forEach(r=>push(o,{m:"Banka / kredi kartı",c,t:+r.installments||1,a:+r.amount,late:1}))}}
   const tot={},gun={};L.forEach(l=>{if(!l.o)return;tot[l.o]=(tot[l.o]||0)+l.amount;if(!gun[l.o]||l.date<gun[l.o])gun[l.o]=l.date});
   /* ödeme planı hiç yoksa (elle kayıt, henüz aktarılmamış) kasadaki ödeme türü kullanılır */
   kasa.forEach(e=>{const o=nmOrd(e);if(!o||!(o in tot)||planVar.has(o)||src.odero[o]||src.senet[o]||e.kind!=="SATIŞ"||e.pay==="AH")return;
