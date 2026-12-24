@@ -15,7 +15,7 @@ window.AXO=(()=>{
   // 1) Öderolu işlemler raporu (mi=Output:ETGOderoReport). Kart bilgileri x≥1130'da: hiç alınmaz.
   async function odero(){const d=doc();if(!d)return{hata:"rapor açılmadı"};const R=[];let ta=0,tk=0,nT=0;
     for(let p=1;p<=d.numPages;p++){const I=await page(d,p,1130);
-      const st=I.filter(i=>/^(\d{8}-\d+-|1126-M?\d+-)/.test(i.s)&&i.x>390&&i.x<540); // Hareket No her satırda var; "satış karşılığı olmayan" bölümünde Sipariş No boş
+      const st=I.filter(i=>/^\d{6,}$/.test(i.s)&&i.x>757&&i.x<812); // Ödeme Hareket No her satırda var; "satış karşılığı olmayan" bölümünde Sipariş No boş
       blok(I,st,17).forEach(r=>{const g=(a,b)=>col(r,a,b);R.push({o:g(540,606).split(" ")[0]||(/^1126-M?\d+/.exec(g(390,540))||[""])[0],d:iso(g(28,70).replace(/ /g,"")),v:parseInt(g(70,100))||null,m:g(606,663).split(" ")[0],a:N(g(800,873).split(" ")[0]),k:N(g(1036,1096).split(" ")[0]),tk:parseInt(g(1097,1129))||1})});
       I.filter(i=>i.s==="TOPLAM:").forEach(t=>{const y=I.filter(i=>Math.abs(i.y-t.y)<3);const v=y.filter(i=>i.x>t.x+30).sort((a,b)=>a.x-b.x)[0];if(!v)return;if(t.x<900)ta+=N(v.s);else tk+=N(v.s);nT++})}
     return{satir:R,toplam:{adet:R.length,tutar:sum(R,"a"),komisyon:sum(R,"k")},rapor:{tutar:r2(ta),komisyon:r2(tk),toplamSatiri:nT},tamam:R.length>0&&Math.abs(ta-sum(R,"a"))<.06&&Math.abs(tk-sum(R,"k"))<1&&R.every(r=>r.o&&r.d&&r.a)}}
