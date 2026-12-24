@@ -666,7 +666,7 @@ function autoView(v){
   switch(v){
     case"gunluk":return Promise.all([gkLoad(true),ksLoad(true)]);case"islem":return mtLoad();case"sevk":return svLoad(true);
     case"grapor":case"prapor":return grLoad();case"kontrol":return ktLoad(true);case"arcelik":return arLoad(true);
-    case"websip":return wsLoad(true);case"prim":return prLoad();case"netmal":return nmLoad();case"gider":case"satis":return gdrTazele();default:return null;
+    case"websip":return wsLoad(true);case"prim":return prLoad();case"netmal":AXO.at=0;return nmLoad();case"gider":case"satis":return gdrTazele();default:return null;
   }
 }
 function autoQueue(views,base){views.forEach(v=>AUTO.stale.add(v));if(base)AUTO.base=true;clearTimeout(AUTO.t);AUTO.t=setTimeout(autoRun,1500)}
@@ -960,7 +960,7 @@ async function saKasaLines(p){
   const L=await kasaSalesLines(from,to,"");let noCost=0;
   const out=L.map(e=>{if(e.cost==null)noCost++;const cost=e.cost!=null?e.cost:e.amount;
     return{sale_date:e.date,customer:e.customer||"—",kota:e.kota&&e.kota!=="—"?e.kota:"—",madde_kodu:e.madde_kodu,urun:e.urun,qty:e.qty,rep:e.rep||"—",store:saStoreName(e.area_id),
-      sale_price:e.amount,abs_price:e.abs||0,paro:e.paro||0,net:cost,marj:e.amount-cost,nocost:e.cost==null,iptal:!!e.iptal,id:e.id,cancelOf:e.cancelOf||null,cancelFull:!!e.cancelFull,ozel:e.special_abs!=null}});
+      sale_price:e.amount,abs_price:e.abs||0,paro:e.paro||0,net:cost,marj:e.amount-cost,kom:p>=GK_BAS.slice(0,7)?e.commission||0:0,nocost:e.cost==null,iptal:!!e.iptal,id:e.id,cancelOf:e.cancelOf||null,cancelFull:!!e.cancelFull,ozel:e.special_abs!=null}});
   SA.noCost=noCost;SA.lastDate=L.reduce((m,e)=>e.date>m?e.date:m,"");
   const mm=SA.months.find(m=>m.period===p);
   if(mm){const t=out.reduce((a,l)=>(a.n+=saIslem(l),a.adet+=l.qty,a.ciro+=l.sale_price,a.net+=l.net,a.marj+=l.marj,a.paro+=l.paro,a),{n:0,adet:0,ciro:0,net:0,marj:0,paro:0});
@@ -999,8 +999,8 @@ function agg(lines,key){
   const m=new Map();
   for(const l of lines){
     const k=(typeof key==="function"?key(l):l[key])||"—";
-    let a=m.get(k);if(!a){a={k,n:0,adet:0,ciro:0,net:0,marj:0,paro:0};m.set(k,a)}
-    a.n+=saIslem(l);a.adet+=l.qty;a.ciro+=l.sale_price;a.net+=l.net;a.marj+=l.marj;a.paro+=l.paro;
+    let a=m.get(k);if(!a){a={k,n:0,adet:0,ciro:0,net:0,marj:0,paro:0,kom:0};m.set(k,a)}
+    a.n+=saIslem(l);a.adet+=l.qty;a.ciro+=l.sale_price;a.net+=l.net;a.marj+=l.marj;a.paro+=l.paro;a.kom+=l.kom||0;
   }
   return[...m.values()];
 }
@@ -1081,11 +1081,11 @@ function vSatis(){
   if(SA.linesFor!==SA.period)return head+'<div class="empty">Yükleniyor…</div>';
 
   const Ls=SA.lines,p=SA.period;
-  const T=agg(Ls,()=>"T")[0]||{n:0,adet:0,ciro:0,net:0,marj:0,paro:0};
+  const T=agg(Ls,()=>"T")[0]||{n:0,adet:0,ciro:0,net:0,marj:0,paro:0,kom:0},kom=SA.linesSrc==="kasa"&&p>=GK_BAS.slice(0,7);
   const stores=agg(Ls,"store").sort(byCiro);
   const ex=saExpenses(p,stores.map(s=>s.k));
-  const rowsKZ=stores.map(s=>{const e=ex.res[s.k];const gider=e.direct+e.shared;return{...s,gider,netKar:s.marj-gider}});
-  const giderT=rowsKZ.reduce((a,r)=>a+r.gider,0),netKarT=T.marj-giderT;
+  const rowsKZ=stores.map(s=>{const e=ex.res[s.k];const gider=e.direct+e.shared;return{...s,gider,netKar:s.marj-s.kom-gider}});
+  const giderT=rowsKZ.reduce((a,r)=>a+r.gider,0),netKarT=T.marj-T.kom-giderT;
   const noExp=giderT===0;
   const status=r=>r.netKar<0?'<span class="chip late">Zarar</span>':r.gider>0&&r.netKar<r.gider*.5?'<span class="chip warn">Düşük kâr</span>':'<span class="chip in">Kârlı</span>';
   const reps=agg(Ls,"rep").sort(byCiro),kotas=agg(Ls,"kota").sort(byCiro);
@@ -1114,17 +1114,17 @@ function vSatis(){
     <div class="kpi"><label>Satış cirosu</label><div class="v num">${TL(T.ciro)}</div><div class="s">${fmt0.format(T.n)} işlem · ${fmt0.format(T.adet)} adet${d==null?"":` · ${d>=0?"▲":"▼"} ${pctTxt(Math.abs(d))}`}</div></div>
     <div class="kpi"><label>ABS fiyatı</label><div class="v num">${TL(T.net)}</div><div class="s">Paro: ${TL(T.paro)}</div></div>
     <div class="kpi"><label>Marj (ABS fark)</label><div class="v num pos">${TL(T.marj)}</div><div class="s">Marj %: ${pctTxt(pct(T.marj,T.net))} · ciroya göre ${pctTxt(pct(T.marj,T.ciro))}</div></div>
-    <div class="kpi"><label>Net kâr (gider sonrası)</label><div class="v num ${netKarT<0?"neg":"pos"}">${TL(netKarT)}</div><div class="s">${noExp?"Bu ay gider kaydı yok":"Gider: "+TL(giderT)+" · "+pctTxt(pct(netKarT,T.ciro))}</div></div>
+    <div class="kpi"><label>Net kâr (${kom?"komisyon ve ":""}gider sonrası)</label><div class="v num ${netKarT<0?"neg":"pos"}">${TL(netKarT)}</div><div class="s">${kom?"Kart komisyonu: "+TL(T.kom)+" · ":""}${noExp?"Bu ay gider kaydı yok":"Gider: "+TL(giderT)+" · "+pctTxt(pct(netKarT,T.ciro))}</div></div>
   </section>
 
   <section class="panel">
-    <div class="panel-h"><h2>Mağaza kâr / zarar</h2><span class="meta">Net kâr = Marj − Giderler</span></div>
+    <div class="panel-h"><h2>Mağaza kâr / zarar</h2><span class="meta">Net kâr = Marj${kom?" − Kart komisyonu":""} − Giderler</span></div>
     ${noExp?`<div class="banner info"><span>${ymLabel(p)} için Afra Finans'ta ödenmiş gider kaydı yok. Kira, maaş, fatura gibi giderleri ilgili mağaza birimine girdiğinizde net kâr burada otomatik hesaplanır.</span></div>`:""}
-    ${tbl(`<th>Mağaza</th><th class="r">Ciro</th><th class="r">Marj</th><th class="r">Brüt marj %</th><th class="r">Gider</th><th class="r">Net kâr</th><th class="r">Net kâr %</th><th>Durum</th>`,
-      rowsKZ.map(r=>`<tr><td><b>${esc(r.k)}</b></td><td class="r num">${TL(r.ciro)}</td><td class="r num">${TL(r.marj)}</td><td class="r num">${pctTxt(pct(r.marj,r.ciro))}</td><td class="r num">${TL(r.gider)}</td><td class="r num ${r.netKar<0?"neg":"pos"}">${TL(r.netKar)}</td><td class="r num">${pctTxt(pct(r.netKar,r.ciro))}</td><td>${status(r)}</td></tr>`).join(""),700,
-      `<tfoot><tr><td>Toplam</td><td class="r num">${TL(T.ciro)}</td><td class="r num">${TL(T.marj)}</td><td class="r num">${pctTxt(pct(T.marj,T.ciro))}</td><td class="r num">${TL(giderT)}</td><td class="r num ${netKarT<0?"neg":"pos"}">${TL(netKarT)}</td><td class="r num">${pctTxt(pct(netKarT,T.ciro))}</td><td></td></tr></tfoot>`)}
+    ${tbl(`<th>Mağaza</th><th class="r">Ciro</th><th class="r">Marj</th><th class="r">Brüt marj %</th>${kom?'<th class="r">Kart komisyonu</th>':""}<th class="r">Gider</th><th class="r">Net kâr</th><th class="r">Net kâr %</th><th>Durum</th>`,
+      rowsKZ.map(r=>`<tr><td><b>${esc(r.k)}</b></td><td class="r num">${TL(r.ciro)}</td><td class="r num">${TL(r.marj)}</td><td class="r num">${pctTxt(pct(r.marj,r.ciro))}</td>${kom?`<td class="r num">${TL(r.kom)}</td>`:""}<td class="r num">${TL(r.gider)}</td><td class="r num ${r.netKar<0?"neg":"pos"}">${TL(r.netKar)}</td><td class="r num">${pctTxt(pct(r.netKar,r.ciro))}</td><td>${status(r)}</td></tr>`).join(""),700,
+      `<tfoot><tr><td>Toplam</td><td class="r num">${TL(T.ciro)}</td><td class="r num">${TL(T.marj)}</td><td class="r num">${pctTxt(pct(T.marj,T.ciro))}</td>${kom?`<td class="r num">${TL(T.kom)}</td>`:""}<td class="r num">${TL(giderT)}</td><td class="r num ${netKarT<0?"neg":"pos"}">${TL(netKarT)}</td><td class="r num">${pctTxt(pct(netKarT,T.ciro))}</td><td></td></tr></tfoot>`)}
     <details class="more"><summary>Giderler nasıl hesaplanıyor? · döküm</summary>
-      <div class="hint" style="margin:8px 0">Afra Finans'taki <b>ödenmiş gider</b> kayıtları kullanılır. Mağaza adı geçen birimin (örn. "Güneşli Mağaza") giderleri o mağazaya yazılır. Merkez ve birimsiz giderler <b>ortak</b> sayılır ve ${ex.shops.length?ex.shops.map(esc).join(" ile "):"mağazalara"} arasında eşit bölünür. Giderler › Aylık gider raporundaki <b>kasa dışı tutarlar</b> (maaş, kira, fatura…) eklenir, <b>gelirler</b> (hurda, kira desteği) düşülür; bankaya yatırma / cariye çıkış gibi görünen kayıtlar gider sayılmaz. <b>Arçelik Mal Alımı</b> dahil edilmez; ürün maliyeti zaten ABS fiyatının içinde.${ex.excluded?` Bu ay hariç tutulan mal alımı: ${TL(ex.excluded)}.`:""}${ex.unmatched.length?` Birim eşleşmesi olmayan: ${ex.unmatched.map(esc).join(", ")} (bu satışlara gider yazılmaz).`:""}</div>
+      <div class="hint" style="margin:8px 0">${kom?"<b>Kart komisyonu</b> satışlardan otomatik düşülür (Ödero'da AX'in kestiği, diğer kartlarda gerçek taksit × POS oranı; Net Maliyet Raporu ile aynı). Aynı komisyonu Giderler'e ayrıca girmeyin, iki kez düşer. ":""}Afra Finans'taki <b>ödenmiş gider</b> kayıtları kullanılır. Mağaza adı geçen birimin (örn. "Güneşli Mağaza") giderleri o mağazaya yazılır. Merkez ve birimsiz giderler <b>ortak</b> sayılır ve ${ex.shops.length?ex.shops.map(esc).join(" ile "):"mağazalara"} arasında eşit bölünür. Giderler › Aylık gider raporundaki <b>kasa dışı tutarlar</b> (maaş, kira, fatura…) eklenir, <b>gelirler</b> (hurda, kira desteği) düşülür; bankaya yatırma / cariye çıkış gibi görünen kayıtlar gider sayılmaz. <b>Arçelik Mal Alımı</b> dahil edilmez; ürün maliyeti zaten ABS fiyatının içinde.${ex.excluded?` Bu ay hariç tutulan mal alımı: ${TL(ex.excluded)}.`:""}${ex.unmatched.length?` Birim eşleşmesi olmayan: ${ex.unmatched.map(esc).join(", ")} (bu satışlara gider yazılmaz).`:""}</div>
       ${(()=>{const cats=[...new Set([...ex.shops.flatMap(s=>Object.keys(ex.res[s].cats)),...Object.keys(ex.ortakCats)])].sort((a,b)=>a.localeCompare(b,"tr"));
         if(!cats.length)return'<div class="empty">Bu ay için gider kaydı yok.</div>';
         return tbl(`<th>Kategori</th>${ex.shops.map(s=>`<th class="r">${esc(s)}</th>`).join("")}<th class="r">Ortak</th><th class="r">Toplam</th>`,
@@ -1442,20 +1442,20 @@ function bindSatis(){
   on("#saXlsx",async()=>{
     try{await loadXLSX()}catch(e){toast(errMsg(e));return}
     const p=SA.period,Ls=SA.lines,r2=v=>Math.round((+v||0)*100)/100,r4=v=>Math.round((+v||0)*10000)/10000,dt=d=>String(d||"").split("-").reverse().join(".");
-    const T=agg(Ls,()=>"T")[0]||{n:0,adet:0,ciro:0,net:0,marj:0,paro:0};
+    const T=agg(Ls,()=>"T")[0]||{n:0,adet:0,ciro:0,net:0,marj:0,paro:0,kom:0},kom=SA.linesSrc==="kasa"&&p>=GK_BAS.slice(0,7);
     const stores=agg(Ls,"store").sort(byCiro),ex=saExpenses(p,stores.map(s=>s.k));
-    const kz=stores.map(s=>{const e=ex.res[s.k];const g=e.direct+e.shared;return{...s,g,nk:s.marj-g}});
-    const gT=kz.reduce((a,r)=>a+r.g,0),nkT=T.marj-gT;
+    const kz=stores.map(s=>{const e=ex.res[s.k];const g=e.direct+e.shared;return{...s,g,nk:s.marj-s.kom-g}});
+    const gT=kz.reduce((a,r)=>a+r.g,0),nkT=T.marj-T.kom-gT;
     const src=SA.linesSrc==="kasa"?"Günlük Kasa":"Yüklenen Excel";
     const wb=XLSX.utils.book_new();
     const add=(name,aoa,cols)=>{const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=cols.map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,ws,name)};
     add("Özet",[["Aylık Satış Analizi",ymLabel(p)],["Kaynak",src],["İndirme",new Date().toLocaleString("tr-TR")],[],
-      ["Satış cirosu",r2(T.ciro)],["İşlem",T.n],["Adet",r2(T.adet)],["ABS fiyatı",r2(T.net)],["Paro",r2(T.paro)],["Marj (ABS fark)",r2(T.marj)],["Marj % (ABS fiyatına göre)",r4(pct(T.marj,T.net))],["Gider",r2(gT)],["Net kâr (gider sonrası)",r2(nkT)],[],
-      ["Mağaza","Ciro","Marj","Brüt marj %","Gider","Net kâr","Net kâr %"],
-      ...kz.map(r=>[r.k,r2(r.ciro),r2(r.marj),r4(pct(r.marj,r.ciro)),r2(r.g),r2(r.nk),r4(pct(r.nk,r.ciro))]),
-      ["Toplam",r2(T.ciro),r2(T.marj),r4(pct(T.marj,T.ciro)),r2(gT),r2(nkT),r4(pct(nkT,T.ciro))]],[26,16,16,12,14,16,12]);
-    add("Satırlar",[["Tarih","Müşteri","Kota Grubu","Madde Kodu","Ürün","Miktar","Temsilci","Mağaza","Satış Fiyatı","ABS Fiyat (paro öncesi)","Paro","ABS Fiyatı","ABS Fark",...(SA.linesSrc==="kasa"?["Not"]:[])],
-      ...Ls.map(l=>[dt(l.sale_date),l.customer,l.kota,l.madde_kodu,l.urun,r2(l.qty),l.rep,l.store,r2(l.sale_price),r2(l.abs_price),r2(l.paro),r2(l.net),r2(l.marj),...(SA.linesSrc==="kasa"?[[l.iptal?"İptal":"",l.nocost?"Alış fiyatı yok":"",l.ozel?"Özel alış fiyatı":""].filter(Boolean).join(" · ")]:[])])],[11,32,18,14,30,8,20,12,14,14,12,14,14,20]);
+      ["Satış cirosu",r2(T.ciro)],["İşlem",T.n],["Adet",r2(T.adet)],["ABS fiyatı",r2(T.net)],["Paro",r2(T.paro)],["Marj (ABS fark)",r2(T.marj)],["Marj % (ABS fiyatına göre)",r4(pct(T.marj,T.net))],...(kom?[["Kart komisyonu",r2(T.kom)]]:[]),["Gider",r2(gT)],["Net kâr",r2(nkT)],[],
+      ["Mağaza","Ciro","Marj","Brüt marj %",...(kom?["Kart komisyonu"]:[]),"Gider","Net kâr","Net kâr %"],
+      ...kz.map(r=>[r.k,r2(r.ciro),r2(r.marj),r4(pct(r.marj,r.ciro)),...(kom?[r2(r.kom)]:[]),r2(r.g),r2(r.nk),r4(pct(r.nk,r.ciro))]),
+      ["Toplam",r2(T.ciro),r2(T.marj),r4(pct(T.marj,T.ciro)),...(kom?[r2(T.kom)]:[]),r2(gT),r2(nkT),r4(pct(nkT,T.ciro))]],[26,16,16,12,16,16,16,12]);
+    add("Satırlar",[["Tarih","Müşteri","Kota Grubu","Madde Kodu","Ürün","Miktar","Temsilci","Mağaza","Satış Fiyatı","ABS Fiyat (paro öncesi)","Paro","ABS Fiyatı","ABS Fark",...(kom?["Kart komisyonu"]:[]),...(SA.linesSrc==="kasa"?["Not"]:[])],
+      ...Ls.map(l=>[dt(l.sale_date),l.customer,l.kota,l.madde_kodu,l.urun,r2(l.qty),l.rep,l.store,r2(l.sale_price),r2(l.abs_price),r2(l.paro),r2(l.net),r2(l.marj),...(kom?[r2(l.kom)]:[]),...(SA.linesSrc==="kasa"?[[l.iptal?"İptal":"",l.nocost?"Alış fiyatı yok":"",l.ozel?"Özel alış fiyatı":""].filter(Boolean).join(" · ")]:[])])],[11,32,18,14,30,8,20,12,14,14,12,14,14,20]);
     const grp=(name,key,label)=>add(name,[[label,"İşlem","Adet","Ciro","ABS fiyatı","Marj (ABS fark)","Marj %","Ciro payı"],
       ...agg(Ls,key).sort(byCiro).map(r=>[r.k,r.n,r2(r.adet),r2(r.ciro),r2(r.net),r2(r.marj),r4(pct(r.marj,r.net)),r4(pct(r.ciro,T.ciro))])],[28,8,8,16,16,16,10,10]);
     grp("Temsilci","rep","Temsilci");grp("Kota Grubu","kota","Kota grubu");grp("Müşteri","customer","Müşteri");grp("Ürün","urun","Ürün");
@@ -2875,6 +2875,24 @@ async function grLoad(){
   }catch(e){GR.err=e._msg?e.message:errMsg(e)}
   GR.loading=false;if(S.view==="grapor"||S.view==="prapor")render();
 }
+/* Gerçek kart komisyonu (Net Maliyet Raporu ile aynı hesap, nmPlan): açık hesap yazılıp sonradan Ödero ya da kartla
+   tahsil edilen satışların komisyonu da asıl satışa yazılır. 1 Kasım 2026'dan önceki satışlara uygulanmaz (Zeynep, 24.12.2026). */
+const GK_BAS="2026-11-01",AXO={rows:null,at:0};
+async function axoRows(){if(AXO.rows&&Date.now()-AXO.at<60000)return AXO.rows;
+  AXO.rows=await gkFetch("ax_odeme",null,"id","src,order_no,customer,method,card,installments,amount,commission,valor,due_date,updated_at");AXO.at=Date.now();return AXO.rows}
+async function gercekKomisyon(lines,sat,from,to){
+  if(to<GK_BAS||!sat.length)return;
+  try{
+    const[ax,ipt]=await Promise.all([axoRows(),gkFetch("daily_entries",q=>q.gte("date",from).eq("kind","İPTAL"),"id","cancel_of,amount,qty")]);if(!ax.length)return;
+    const can={};ipt.forEach(e=>can[e.cancel_of]=(can[e.cancel_of]||0)+ +e.amount);
+    const net=sat.filter(e=>e.date>=GK_BAS).map(e=>({...e,amount:+e.amount-(can[e.id]||0)})).filter(e=>e.amount>.005);
+    const{out}=nmPlan(net.map(e=>({o:nmOrd(e),amount:e.amount,date:e.date})).filter(l=>l.o),ax,net);
+    lines.forEach(l=>{const d=l.iptal?l.origDate:l.date;if(d<GK_BAS||d<from)return;const P=out[nmOrd(l)];if(!P)return;
+      const k=Math.round(l.amount*P.reduce((a,x)=>a+x.f*x.r,0))/100;l.commission=k;l.netKar=l.brut==null?null:l.brut-k;
+      const g=P.filter(x=>x.r&&(x.late||x.m==="Ödero")&&(l.pays||[]).some(p=>p.pay==="AH")&&!(l.pays||[]).some(p=>p.pay==="KK"));
+      if(g.length)l.payTxt+=" · sonradan "+g.map(x=>(x.c||x.m)+" "+(x.t||1)+"tk").join(" + ")});
+  }catch(e){/* AX ödeme bilgisi okunamazsa kasadaki komisyon kalır */}
+}
 /* Günlük Kasa'daki satış ve iptallerden, satış tarihindeki fiyatlarla maliyet/kâr satırları (Günlük Rapor ve Satış Analizi ortak) */
 async function kasaSalesLines(from,to,area,site){
     /* temel fiyatlar, site fiyatları ve satışlar aynı anda */
@@ -2893,6 +2911,7 @@ async function kasaSalesLines(from,to,area,site){
           list:sc(l.list),olizR:sc(l.olizR),paro:sc(l.paro),net:sc(l.net),ind:sc(l.ind),abs:sc(l.abs),cost:sc(l.cost),brut:sc(l.brut),netKar:l.brut==null?null:sc(l.brut)+(+i.commission),
           iptal:true,cancelOf:i.cancel_of,cancelFull:f>=0.9999,discount_reason:"İptal: "+(i.note||""),payTxt:"İptal · "+l.payTxt})});
     }
+    await gercekKomisyon(lines,sat,from,to);
     return lines.sort((a,b)=>(a.date+a.area_id+String(a.created_at)).localeCompare(b.date+b.area_id+String(b.created_at)));
 }
 function grSum(L){
@@ -2919,7 +2938,7 @@ function vGRapor(mode){
       <button class="btn sm primary" id="grXlsx" type="button">Excel indir</button>
     </div></div>
     ${PR?`<div class="hint">Günlük Kasa'daki satışlar, satış tarihinde geçerli fiyatlarla: <b>net liste = liste − oliz</b>, <b>ekstra iskonto % = (net liste − satış) ÷ net liste</b>. <b>Oliz = AX Detaylı satış raporundaki İskonto</b> (%85 uygulanmaz). <b>Liste</b> = satış tarihinin dönemindeki Arçelik sitesi üstü çizili fiyat; ürün sitede yoksa AX birim fiyatı (<b>AX liste</b> etiketi). AX iskontosu olmayan satırlarda eski yöntem kullanılır (sarı <b>site</b> / <b>liste</b> etiketi).</div>`
-      :`<div class="hint">Günlük Kasa'daki satışlar, satış tarihinde geçerli fiyatlarla: <b>maliyet = ABS − Arçelik katkısı (oliz × %85)</b>, <b>brüt kâr = satış − maliyet</b>, net kâr = brüt kâr − kart komisyonu. Liste altı satış ve iskonto için <b>Perakende Raporu</b>'na bakın.</div>`}
+      :`<div class="hint">Günlük Kasa'daki satışlar, satış tarihinde geçerli fiyatlarla: <b>maliyet = ABS − Arçelik katkısı (oliz × %85)</b>, <b>brüt kâr = satış − maliyet</b>, net kâr = brüt kâr − kart komisyonu (Ödero'da AX'in kestiği, diğer kartlarda gerçek taksit × POS oranı; sonradan kartla tahsil edilen açık hesaplar dahil). Liste altı satış ve iskonto için <b>Perakende Raporu</b>'na bakın.</div>`}
   </section>`;
   if(GR.err)return head+`<div class="banner bad"><span>${esc(GR.err)}</span></div>`;
   if(GR.key!==grKey())return head+'<div class="empty">Yükleniyor…</div>';
@@ -3407,7 +3426,7 @@ async function nmLoad(){
     const net=sat.map(e=>{const c=can[e.id];return c?{...e,qty:+e.qty-c.q,amount:+e.amount-c.a}:e}).filter(e=>+e.amount>.005&&+e.qty>.00001);
     const L=grLines(net,true);L.forEach(l=>l.o=nmOrd(l)||"—"+l.id);
     const nos=L.map(l=>+l.o).filter(n=>n>0),bas=nos.length?String(Math.max(0,Math.min(...nos)-9000)).padStart(6,"0"):"0";
-    const ax=await gkFetch("ax_odeme",q=>q.gte("order_no",bas),"id","src,order_no,customer,method,card,installments,amount,commission,valor,due_date,updated_at");
+    const ax=(await axoRows()).filter(r=>r.order_no>=bas);
     const{out,eksik}=nmPlan(L,ax,net);
     NM.eksik=eksik;NM.at=ax.reduce((a,r)=>(r.src==="odero"||r.src==="kks")&&(!a||r.updated_at>a)?r.updated_at:a,null);
     NM.rows=L.map(l=>({d:l.date,o:l.o[0]==="—"?"—":l.o,c:l.customer||"",u:l.urun,rep:l.rep||"",mz:/HESAP SEPET|PAZARYER/.test(normTR(l.rep))?"İnternet":areaName(l.area_id).replace(/ Mağaza$/,""),q:l.qty,s:l.amount,li:l.net,i:l.ind,ml:l.cost,area:l.area_id,p:out[l.o],
@@ -3504,7 +3523,7 @@ function bindNetMal(){
     else{NM.from=iso(new Date(t.getFullYear(),t.getMonth()-1,1));NM.to=iso(new Date(t.getFullYear(),t.getMonth(),0))}NM.err=null;render()});
   $("#nmFrom").onchange=e=>{if(e.target.value){NM.from=e.target.value;if(NM.to<NM.from)NM.to=NM.from;NM.err=null;render()}};
   $("#nmTo").onchange=e=>{if(e.target.value){NM.to=e.target.value;if(NM.from>NM.to)NM.from=NM.to;NM.err=null;render()}};
-  $("#nmRefresh").onclick=()=>{NM.key=null;NM.err=null;AXLP.key=null;render()};
+  $("#nmRefresh").onclick=()=>{NM.key=null;NM.err=null;AXLP.key=null;AXO.at=0;render()};
   $("#nmXlsx").onclick=nmExcel;
   document.querySelectorAll("#app [data-nm]").forEach(s=>s.onchange=()=>{NM[s.dataset.nm]=s.value;if(s.dataset.nm==="m")NM.t="";nmYeni()});
   $("#nmZar").onclick=()=>{NM.zar=!NM.zar;nmYeni()};
