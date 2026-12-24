@@ -5126,7 +5126,8 @@ async function gdrLoad(ym,force){if(!force&&GRP.ym===ym)return;GRP.ym=ym;GRP.bus
 function gdrElle(u,tur,k){const r=GRP.rows.find(x=>x.unit===u&&x.tur===tur&&x.kalem===k);return r?r.amount:0}
 /* Rapor modeli: her birim için satırlar {tip, kalem, oto, elle, tutar, giris} */
 function gdrModel(m){
-  const all=gdOf(m).filter(t=>t.status==="odendi"&&!EXCLUDED_CATS.includes(t.category)),units=[...S.areas.map(a=>a.id),...(all.some(t=>!t.area_id)||GRP.rows.some(r=>r.unit==="ortak")?["ortak"]:[])];
+  const all=gdOf(m).filter(t=>t.status==="odendi"&&!EXCLUDED_CATS.includes(t.category)),sira=a=>{const n=svKey(a.name);return n.includes("gunesli")?0:n.includes("parseller")?1:2}, /* Güneşli ve Parseller yan yana, diğerleri sonra */
+    units=[...[...S.areas].sort((a,b)=>sira(a)-sira(b)).map(a=>a.id),...(all.some(t=>!t.area_id)||GRP.rows.some(r=>r.unit==="ortak")?["ortak"]:[])];
   return units.map(u=>{
     const L=all.filter(t=>(t.area_id||"ortak")===u),G=L.map(t=>({t,g:gdSinif(t)})),ok=G.filter(x=>!x.g.kasa);
     const deg=ok.filter(x=>x.g.tur==="degisken").reduce((s,x)=>s+x.t.amount,0),sab={};
