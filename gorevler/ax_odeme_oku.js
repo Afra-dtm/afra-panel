@@ -47,13 +47,15 @@ window.AXO=(()=>{
   const SABLON={"01":"World","02":"World","03":"Bonus","04":"Bonus","06":"Maximum","08":"Axess","10":"CardFinans","15":"Ziraat","16":"Paraf"};
   async function kks(enAz=0){const M=new Map();let bos=0,son=0,dur=false;const t0=Date.now();
     const G=()=>[...document.querySelectorAll("[role=grid]")].find(e=>e.offsetParent&&/DetailsTable/.test(e.id));
+    const kay=async(g,dy,ms)=>{const sc=[...g.querySelectorAll(".fixedDataTableLayout_rowsContainer")].find(e=>e.offsetParent);sc.dispatchEvent(new WheelEvent("wheel",{deltaY:dy,bubbles:true,cancelable:true}));await new Promise(r=>setTimeout(r,ms))};
+    {const g=G();if(!g)return{hata:"ayrıntı tablosu yok"};for(let i=0;i<10;i++)await kay(g,-1500,150);await new Promise(r=>setTimeout(r,800))} // önce en başa dön
     while(bos<8&&!dur&&Date.now()-t0<40000){const g=G();if(!g)return{hata:"ayrıntı tablosu yok"};
       [...g.querySelectorAll("[role=row]")].forEach(r=>{const v=[...r.querySelectorAll("input")].map(i=>i.value);if(v.length<7)return;
         const o=v[2].replace("1126-","");M.set(+r.getAttribute("aria-rowindex"),{o:v[2],s:v[3].slice(-2),card:SABLON[v[3].slice(-2)]||null,a:N(v[4]),tk:parseInt(v[5])||1});if(enAz&&+o&&+o<enAz)dur=true});
       if(M.size===son)bos++;else bos=0;son=M.size;
-      const sc=[...g.querySelectorAll(".fixedDataTableLayout_rowsContainer")].find(e=>e.offsetParent);sc.dispatchEvent(new WheelEvent("wheel",{deltaY:110,bubbles:true,cancelable:true}));await new Promise(r=>setTimeout(r,300))}
+      await kay(g,110,300)}
     const K=[...M.keys()].sort((a,b)=>a-b),R=K.map(i=>M.get(i));
-    return{satir:R.filter(r=>r.card).map(({s,...x})=>x),taninmayanSablon:[...new Set(R.filter(r=>!r.card).map(r=>r.s))],toplam:{adet:R.length,tutar:sum(R,"a")},eksiksiz:K.length>0&&K[K.length-1]-K[0]+1===K.length,enBuyukSira:K[K.length-1]||0,sureDoldu:Date.now()-t0>=40000}}
+    return{satir:R.filter(r=>r.card).map(({s,...x})=>x),taninmayanSablon:[...new Set(R.filter(r=>!r.card).map(r=>r.s))],toplam:{adet:R.length,tutar:sum(R,"a")},eksiksiz:K.length>0&&K[0]<=2&&K[K.length-1]-K[0]+1===K.length,enBuyukSira:K[K.length-1]||0,sureDoldu:Date.now()-t0>=40000}}
 
   async function gonder(anahtar,kaynak,satir,meta={}){
     const r=await fetch("https://drgnnlewwnwshwvpoljy.supabase.co/rest/v1/rpc/ax_odeme_yaz",{method:"POST",headers:{"Content-Type":"application/json",apikey:"sb_publishable_YpFFWDyHNFm2UF_L-Bdfyg_owoDrKbG"},body:JSON.stringify({p_key:anahtar,p_kaynak:kaynak,p_rows:satir,p_meta:meta})});
