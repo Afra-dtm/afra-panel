@@ -5168,6 +5168,9 @@ function gdSinif(t){const r=gdBul(gdText(t),t.category),sec=GD_KATTUR[t.category
 const GD_PAY=[["N","Nakit"],["EFT","Havale / EFT"],["KK","Kredi Kartı"],["CS","Çek / Senet"]];
 const GD_PAYL=Object.fromEntries(GD_PAY);
 const GD={month:null,area:"",cat:"",st:"",q:"",tur:"sabit"};
+/* F5'ten sonra aynı ay ve sekme açılsın (yalnız bu tarayıcı sekmesi için) */
+try{const g=JSON.parse(sessionStorage.getItem("afra.gider")||"null");if(g){if(/^\d{4}-\d{2}$/.test(g.m))GD.month=g.m;if(["sabit","degisken","rapor"].includes(g.t))GD.tur=g.t}}catch(e){}
+const gdHatirla=()=>{try{sessionStorage.setItem("afra.gider",JSON.stringify({m:gdMonth(),t:GD.tur}))}catch(e){}};
 const gdMonth=()=>GD.month||(GD.month=TODAY.slice(0,7));
 const gdAll=()=>(S.txns||[]).filter(t=>t.type==="gider");
 const gdOf=m=>gdAll().filter(t=>String(t.date).slice(0,7)===m);
@@ -5191,6 +5194,7 @@ function gdOzet(L){const cols=[...S.areas.map(a=>a.id).filter(id=>L.some(t=>t.ar
   const rows=Object.entries(K).sort((a,b)=>a[0]==="Diğer"?1:b[0]==="Diğer"?-1:b[1].tot-a[1].tot);
   return{cols,rows,colTot:c=>L.filter(t=>(t.area_id||"ortak")===c).reduce((s,t)=>s+t.amount,0)}}
 function vGider(){
+  gdHatirla();
   const m=gdMonth(),all=gdOf(m),rapor=GD.tur==="rapor",tur=GD.tur==="degisken"?"degisken":"sabit",L=gdRows(tur);
   const odendi=all.filter(t=>t.status==="odendi"),bekl=all.filter(t=>t.status!=="odendi");
   const sum=A=>A.reduce((s,t)=>s+t.amount,0);
@@ -5341,7 +5345,8 @@ async function gdrLoad(ym,force){if(!force&&GRP.ym===ym)return;GRP.ym=ym;GRP.bus
 function gdrElle(u,tur,k){const r=GRP.rows.find(x=>x.unit===u&&x.tur===tur&&x.kalem===k);return r?r.amount:0}
 /* Rapor modeli: her birim için satırlar {tip, kalem, oto, elle, tutar, giris} */
 function gdrModel(m){
-  const all=gdOf(m).filter(t=>t.status==="odendi"&&!EXCLUDED_CATS.includes(t.category)),units=[...S.areas.map(a=>a.id),...(all.some(t=>!t.area_id)||GRP.rows.some(r=>r.unit==="ortak")?["ortak"]:[])];
+  const all=gdOf(m).filter(t=>t.status==="odendi"&&!EXCLUDED_CATS.includes(t.category)),sira=a=>{const n=svKey(a.name);return n.includes("gunesli")?0:n.includes("parseller")?1:2}, /* Güneşli ve Parseller yan yana, diğerleri sonra */
+    units=[...[...S.areas].sort((a,b)=>sira(a)-sira(b)).map(a=>a.id),...(all.some(t=>!t.area_id)||GRP.rows.some(r=>r.unit==="ortak")?["ortak"]:[])];
   return units.map(u=>{
     const L=all.filter(t=>(t.area_id||"ortak")===u),G=L.map(t=>({t,g:gdSinif(t)})),ok=G.filter(x=>!x.g.kasa);
     const deg=ok.filter(x=>x.g.tur==="degisken").reduce((s,x)=>s+x.t.amount,0),sab={};
