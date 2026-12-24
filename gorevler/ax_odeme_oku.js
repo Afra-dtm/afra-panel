@@ -55,11 +55,11 @@ window.AXO=(()=>{
       if(M.size===son)bos++;else bos=0;son=M.size;
       await kay(g,110,300)}
     const K=[...M.keys()].sort((a,b)=>a-b),R=K.map(i=>M.get(i));
-    return{satir:R.filter(r=>r.card).map(({s,...x})=>x),taninmayanSablon:[...new Set(R.filter(r=>!r.card).map(r=>r.s))],toplam:{adet:R.length,tutar:sum(R,"a")},eksiksiz:K.length>0&&K[0]<=2&&K[K.length-1]-K[0]+1===K.length,enBuyukSira:K[K.length-1]||0,sureDoldu:Date.now()-t0>=40000}}
+    return{satir:R.filter(r=>r.card&&r.o).map(({s,...x})=>x),siparissiz:R.filter(r=>!r.o).length,taninmayanSablon:[...new Set(R.filter(r=>!r.card).map(r=>r.s))],toplam:{adet:R.length,tutar:sum(R,"a")},eksiksiz:K.length>0&&K[0]<=2&&K[K.length-1]-K[0]+1===K.length,enBuyukSira:K[K.length-1]||0,sureDoldu:Date.now()-t0>=40000}}
 
   async function gonder(anahtar,kaynak,satir,meta={}){
     const r=await fetch("https://drgnnlewwnwshwvpoljy.supabase.co/rest/v1/rpc/ax_odeme_yaz",{method:"POST",headers:{"Content-Type":"application/json",apikey:"sb_publishable_YpFFWDyHNFm2UF_L-Bdfyg_owoDrKbG"},body:JSON.stringify({p_key:anahtar,p_kaynak:kaynak,p_rows:satir,p_meta:meta})});
     return r.status+" "+(await r.text()).slice(0,300)}
-  const ozet=x=>x.hata?x:{toplam:x.toplam,rapor:x.rapor,tamam:x.tamam,tipler:x.tipler,hepsi:x.hepsi,eksiksiz:x.eksiksiz,taninmayanSablon:x.taninmayanSablon,sureDoldu:x.sureDoldu};
+  const ozet=x=>x.hata?x:{toplam:x.toplam,rapor:x.rapor,tamam:x.tamam,tipler:x.tipler,hepsi:x.hepsi,eksiksiz:x.eksiksiz,taninmayanSablon:x.taninmayanSablon,siparissiz:x.siparissiz,sureDoldu:x.sureDoldu};
   return{odero,senet,tahsil,kks,gonder,ozet};
 })();
