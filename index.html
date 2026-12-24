@@ -4708,6 +4708,15 @@ function showCreds(title,intro,fullName,username,password){
     if(navigator.clipboard?.writeText)navigator.clipboard.writeText(txt).then(ok,no);else no()};
   $("#crCopy").onclick=()=>copy(false);copy(true);
 }
+/* kaldırılan kullanıcıyı aynı hesapla, formdaki yeni bilgilerle geri alır. Giriş EN SON açılır: yarıda hata olursa hesap kapalı kalır */
+async function reviveUser(id,f){
+  const chk=({error})=>{if(error)throw new Error(errMsg(error))};
+  chk(await sb.from("profiles").update({full_name:f.full_name,title:f.title||null,hire_date:f.hire_date,role:f.role,perms:f.perms}).eq("id",id));
+  chk(await sb.from("user_areas").delete().eq("user_id",id));
+  if(f.role==="user"&&f.area_ids.length)chk(await sb.from("user_areas").insert(f.area_ids.map(area_id=>({user_id:id,area_id}))));
+  await callAdmin("set_password",{user_id:id,password:f.password});
+  await callAdmin("restore",{user_id:id});
+}
 function openNewUser(){
   sheet(`<h3>Yeni kullanıcı</h3>
     <div class="fgrid">
@@ -4723,20 +4732,32 @@ function openNewUser(){
     <div class="hint">Kullanıcı adı ve ilk şifreyi çalışana iletin; giriş yaptıktan sonra sağ üstteki menüden kendi şifresini değiştirebilir.</div>
     <div class="err" id="nuErr" hidden></div>
     <div class="actions"><div class="right"><button type="button" class="btn" data-cancel>Vazgeç</button><button type="submit" class="btn primary" id="nuSave">Kullanıcıyı oluştur</button></div></div>`,"nuForm");
-  const nm=$("#nu-name"),us=$("#nu-user");let touched=false;
-  nm.oninput=()=>{if(!touched)us.value=toUsername(nm.value)};us.oninput=()=>{touched=true};
+  const nm=$("#nu-name"),us=$("#nu-user");let touched=false,back=null; /* back: geri alınması onaylanan kaldırılmış kullanıcı */
+  const resetBack=()=>{if(back){back=null;$("#nuErr").hidden=true;$("#nuSave").textContent="Kullanıcıyı oluştur"}};
+  nm.oninput=()=>{if(!touched){us.value=toUsername(nm.value);resetBack()}};us.oninput=()=>{touched=true;resetBack()};
   const roleSel=$("#nu-role");roleSel.onchange=()=>{const a=roleSel.value==="admin";$("#nu-areas-wrap").hidden=a;$("#nu-perms-wrap").hidden=a};
   $("#nuForm").onsubmit=async e=>{e.preventDefault();const err=$("#nuErr"),btn=$("#nuSave");err.hidden=true;
     const username=toUsername(us.value),password=$("#nu-pw").value;
     const m=!nm.value.trim()?"Ad soyad girin.":username.length<2?"Kullanıcı adı girin.":pwCheck(password);
     if(m){err.textContent=m;err.hidden=false;return}
-    btn.disabled=true;btn.textContent="Oluşturuluyor…";
-    try{await callAdmin("create",{username,password,full_name:nm.value.trim(),title:$("#nu-title").value.trim(),hire_date:$("#nu-hire").value||null,role:roleSel.value,
-        perms:[...document.querySelectorAll('#nuForm input[name="nu-perm"]:checked')].map(i=>i.value),
-        area_ids:[...document.querySelectorAll("#nu-areas-wrap .checks input:checked")].map(i=>i.value)});
-      showCreds("Kullanıcı oluşturuldu","Aşağıdaki bilgileri çalışana iletin:",nm.value.trim(),username,password);
+    const f={username,password,full_name:nm.value.trim(),title:$("#nu-title").value.trim(),hire_date:$("#nu-hire").value||null,role:roleSel.value,
+      perms:[...document.querySelectorAll('#nuForm input[name="nu-perm"]:checked')].map(i=>i.value),
+      area_ids:[...document.querySelectorAll("#nu-areas-wrap .checks input:checked")].map(i=>i.value)};
+    const idle=()=>back?"Geri al ve güncelle":"Kullanıcıyı oluştur";
+    btn.disabled=true;btn.textContent=back?"Geri alınıyor…":"Oluşturuluyor…";
+    try{
+      if(!back){
+        const{data,error}=await sb.from("profiles").select("id,username,full_name,archived").eq("username",username).limit(1);
+        if(error)throw new Error(errMsg(error));
+        const old=data&&data[0];
+        if(old&&!old.archived)throw new Error(`"${username}" kullanıcı adını ${old.full_name||username} kullanıyor. Başka bir kullanıcı adı yazın.`);
+        if(old){back=old;throw new Error(`"${username}" daha önce kaldırılan ${old.full_name||username} adlı kullanıcıya ait. Aynı kişiyse "Geri al ve güncelle"ye basın: hesabı bu formdaki bilgiler ve şifreyle yeniden açılır, eski kayıtları korunur. Başka biriyse kullanıcı adını değiştirin.`)}
+      }
+      const revived=!!back;
+      if(back)await reviveUser(back.id,f);else await callAdmin("create",f);
+      showCreds(revived?"Kullanıcı geri alındı":"Kullanıcı oluşturuldu","Aşağıdaki bilgileri çalışana iletin:",f.full_name,username,password);
       reload();
-    }catch(x){btn.disabled=false;btn.textContent="Kullanıcıyı oluştur";err.textContent=x.message;err.hidden=false}};
+    }catch(x){btn.disabled=false;btn.textContent=idle();err.textContent=x.message;err.hidden=false}};
 }
 function openSetPw(p){
   sheet(`<h3>Şifre sıfırla</h3><div class="hint">${esc(p.full_name||p.username)} için yeni şifre belirleyin. Eski şifre artık çalışmaz.</div>
