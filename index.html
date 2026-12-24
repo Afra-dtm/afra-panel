@@ -2885,7 +2885,7 @@ async function gercekKomisyon(lines,sat,from,to){
   try{
     if(!(await axoRows()).length)return;
     const{out}=await nmHesap(from,to);
-    lines.forEach(l=>{const d=l.iptal?l.origDate:l.date;if(d<GK_BAS||d<from)return;const P=out[nmOrd(l)];if(!P)return;
+    lines.forEach(l=>{const d=l.iptal?l.origDate:l.date;if(d<GK_BAS)return;const P=out[nmOrd(l)];if(!P)return;
       const k=Math.round(l.amount*P.reduce((a,x)=>a+x.f*x.r,0))/100;l.commission=k;l.netKar=l.brut==null?null:l.brut-k;
       const g=P.filter(x=>x.r&&(x.late||x.m==="Ödero")&&(l.pays||[]).some(p=>p.pay==="AH")&&!(l.pays||[]).some(p=>p.pay==="KK"));
       if(g.length)l.payTxt+=" · sonradan "+g.map(x=>(x.c||x.m)+" "+(x.t||1)+"tk").join(" + ")});
@@ -3394,13 +3394,17 @@ function nmPlan(L,ax,kasa,iptalli=[]){
   for(const o in src.kks){const C={};src.kks[o].forEach(r=>(C[r.card]=C[r.card]||[]).push(r));
     for(const c in C){if((T[o]||[]).some(p=>p.m==="Banka / kredi kartı"&&p.c===c)||C[c].reduce((s,r)=>s+ +r.amount,0)<1)continue;
       C[c].forEach(r=>push(o,{m:"Banka / kredi kartı",c,t:+r.installments||1,a:+r.amount,late:1}))}}
-  /* bölünmüş ya da birleşmiş virman: aynı müşterinin eşleşmeyen eksi ve artı nakitleri, toplamı kuruşu kuruşuna tutuyorsa bağlanır */
+  /* bölünmüş ya da birleşmiş virman: aynı müşterinin eşleşmeyen eksi ve artı nakitleri, toplamı tutuyorsa (±0,5 TL) bağlanır */
   {const M={};neg.forEach(([o,n])=>{if(n.m==="Nakit"&&n.cu){const k=normTR(n.cu);(M[k]=M[k]||{n:[],p:[]}).n.push([o,n])}});
     for(const o in T)T[o].forEach(p=>{const k=p.cu&&normTR(p.cu);if(p.m==="Nakit"&&p.a>0&&M[k])M[k].p.push([o,p])});
     const bagla=(N,P)=>{let ni=0,kalan=-N[0][1].a;P.forEach(([,p])=>{let al=p.a;p.vf=[];while(al>.5&&ni<N.length){const v=Math.min(al,kalan);p.vf.push([N[ni][0],v]);cikan[N[ni][0]]=(cikan[N[ni][0]]||0)+v;al-=v;kalan-=v;if(kalan<=.5&&++ni<N.length)kalan=-N[ni][1].a}p.m="Virman"});N.forEach(([,n])=>n.m="_")};
     for(const k in M){const g=M[k];
       g.n.forEach(N=>{if(N[1].m!=="Nakit")return;const s=nmAlt(g.p.filter(([o,p])=>p.m==="Nakit"&&o!==N[0]),x=>x[1].a,-N[1].a);if(s)bagla([N],s)});
-      g.p.forEach(P=>{if(P[1].m!=="Nakit")return;const s=nmAlt(g.n.filter(([o,n])=>n.m==="Nakit"&&o!==P[0]),x=>-x[1].a,P[1].a);if(s)bagla(s,[P])})}}
+      g.p.forEach(P=>{if(P[1].m!=="Nakit")return;const s=nmAlt(g.n.filter(([o,n])=>n.m==="Nakit"&&o!==P[0]),x=>-x[1].a,P[1].a);if(s)bagla(s,[P])});
+      /* hedef siparişin kendi içinde eksi satırı varsa kalan tutarla aranır */
+      g.p.forEach(P=>{if(P[1].m!=="Nakit")return;const ic=g.n.filter(([o,n])=>n.m==="Nakit"&&o===P[0]),d=P[1].a+ic.reduce((a,[,n])=>a+n.a,0);if(!ic.length||d<=5)return;const s=nmAlt(g.n.filter(([o,n])=>n.m==="Nakit"&&o!==P[0]),x=>-x[1].a,d);if(s){ic.forEach(([,n])=>n.m="_");P[1].a=d;bagla(s,[P])}});
+      /* birden çok sipariş birden çok siparişe: kalan eksi ve artıların toplamı eşitse */
+      const N=g.n.filter(x=>x[1].m==="Nakit"),P=g.p.filter(x=>x[1].m==="Nakit");if(N.length>1&&P.length>1&&!N.some(([o])=>P.some(([q])=>q===o))&&Math.abs(N.reduce((a,x)=>a+x[1].a,0)+P.reduce((a,x)=>a+x[1].a,0))<=.5)bagla(N,P)}}
   const tot={},gun={};L.forEach(l=>{if(!l.o)return;tot[l.o]=(tot[l.o]||0)+l.amount;if(!gun[l.o]||l.date<gun[l.o])gun[l.o]=l.date});
   /* ödeme planı hiç yoksa (elle kayıt, henüz aktarılmamış) kasadaki ödeme türü kullanılır */
   kasa.forEach(e=>{const o=nmOrd(e);if(!o||!(o in tot)||planVar.has(o)||src.odero[o]||src.senet[o]||e.kind!=="SATIŞ"||e.pay==="AH")return;
@@ -3438,14 +3442,14 @@ function nmPlan(L,ax,kasa,iptalli=[]){
     out[o]=m}
   return{out,eksik:[...eksik].filter(o=>o in tot)};
 }
-/* toplamı hedefe (±1 TL) eşit alt küme; önce en az parçalı olan. Bulunamazsa null */
-function nmAlt(A,v,h){A=A.slice(0,14);let en=null;const git=(i,s,x)=>{if(Math.abs(s-h)<=1&&x.length){if(!en||x.length<en.length)en=x;return}if(i>=A.length||s>h+1||(en&&x.length+1>=en.length))return;git(i+1,s+v(A[i]),[...x,A[i]]);git(i+1,s,x)};git(0,0,[]);return en}
+/* toplamı hedefe (±0,5 TL) eşit alt küme; önce en az parçalı olan. Bulunamazsa null */
+function nmAlt(A,v,h){A=A.slice(0,14);let en=null;const git=(i,s,x)=>{if(Math.abs(s-h)<=.5&&x.length){if(!en||x.length<en.length)en=x;return}if(i>=A.length||s>h+1||(en&&x.length+1>=en.length))return;git(i+1,s+v(A[i]),[...x,A[i]]);git(i+1,s,x)};git(0,0,[]);return en}
 /* ödeme payları seçilen döneme göre değişmesin diye çevredeki 90 günün satışlarıyla birlikte hesaplanır */
 async function nmHesap(from,to,ek=[]){
   const[ax,rows]=await Promise.all([axoRows(),gkFetch("daily_entries",q=>q.gte("date",addDaysISO(from,-90)).in("kind",["SATIŞ","İPTAL"]),"id","id,date,kind,amount,note,customer,pay,card,installments,commission,cancel_of")]);
   const can={},son=addDaysISO(to,90);rows.forEach(e=>{if(e.kind==="İPTAL")can[e.cancel_of]=(can[e.cancel_of]||0)+ +e.amount});
   const sat=rows.filter(e=>e.kind==="SATIŞ"&&e.date<=son),net=sat.map(e=>({...e,amount:+e.amount-(can[e.id]||0)})).filter(e=>e.amount>.005);
-  const nos=net.map(e=>+nmOrd(e)).filter(n=>n>0),bas=nos.length?String(Math.max(0,nos.reduce((a,b)=>Math.min(a,b))-9000)).padStart(6,"0"):"0",A=ax.filter(r=>r.order_no>=bas);
+  const nos=net.map(e=>+nmOrd(e)).filter(n=>n>0),bas=nos.length?String(Math.max(0,nos.reduce((a,b)=>Math.min(a,b))-9000)).padStart(6,"0"):"0",eski=new Set(ax.filter(r=>r.src==="plan"&&+r.amount<-5).map(r=>r.order_no)),A=ax.filter(r=>r.order_no>=bas||eski.has(r.order_no)); /* eski siparişten para çıkışı varsa o sipariş de okunur (virman kaynağı) */
   return{...nmPlan([...net.map(e=>({o:nmOrd(e),amount:e.amount,date:e.date})).filter(l=>l.o),...ek],A,net,[...new Set(sat.map(nmOrd).filter(Boolean))]),ax:A};
 }
 async function nmLoad(){
