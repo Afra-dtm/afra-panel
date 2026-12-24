@@ -2063,6 +2063,9 @@ function gkSpecial(e0){
     if(error){err(errMsg(error));b.disabled=false;return}closeModal();toast(msg);gkLoad(true)}
   draw();
 }
+/* adet en çok 4 küsurat: iki ödemeye bölünen ürün 0,3151 + 0,6849 gibi yazılır, tam sayıya yuvarlanmaz */
+const gkAdetY=v=>new Intl.NumberFormat("tr-TR",{maximumFractionDigits:4,useGrouping:false}).format(+v);
+const gkAdet=s=>{s=String(s).trim();if(s.includes(","))s=s.replace(/\./g,"").replace(",",".");return/^\d*\.?\d+$|^\d+\.$/.test(s)?Math.round(parseFloat(s)*1e4)/1e4:NaN};
 function openGk(e,preset){
   if(!GK.base){toast("Veriler yükleniyor, birkaç saniye sonra tekrar deneyin.");return}
   const isNew=!e;const stores=gkStores();
@@ -2081,7 +2084,7 @@ function openGk(e,preset){
         ${kind==="SATIŞ"?`<div class="field full"><label for="gk-prod">Ürün</label>
           <div class="ta"><input id="gk-prod" autocomplete="off" placeholder="Ürün kodu veya adı yazın (örn. 10120 MX)" value="${prod?esc(prod.urun):""}"><div class="ta-list" id="gk-prodlist" hidden></div></div>
           <div class="hint" id="gk-prodinfo">${prod?`${esc(prod.madde_kodu)}${prod.kota?" · "+esc(prod.kota):""}`:"Listede yoksa boş bırakıp ürünü açıklamaya yazın."}</div></div>
-          <div class="field"><label for="gk-qty">Adet</label><input id="gk-qty" inputmode="decimal" value="${fmt0.format(e.qty||1)}"></div>`:""}
+          <div class="field"><label for="gk-qty">Adet</label><input id="gk-qty" inputmode="decimal" value="${gkAdetY(e.qty||1)}"></div>`:""}
         ${kind!=="GİDER"?`<div class="field ${kind==="SATIŞ"?"":"full"}"><label for="gk-cust">Müşteri adı</label><input id="gk-cust" value="${esc(e.customer)}" autocomplete="off"></div>`:""}
         <div class="field"><label for="gk-amount">${kind==="GİDER"?"Gider tutarı (₺)":"Tutar (₺)"}</label><input id="gk-amount" inputmode="decimal" placeholder="0,00" value="${e.amount!==""&&e.amount!=null?fmt.format(+e.amount):""}"></div>
         <div class="field"><label for="gk-pay">Ödeme</label><select id="gk-pay">${PAYS.map(([k,l])=>`<option value="${k}" ${k===e.pay?"selected":""}>${l}</option>`).join("")}</select></div>
@@ -2123,7 +2126,7 @@ function openGk(e,preset){
     if(kind!=="SATIŞ"||!e.madde_kodu){el.textContent="";if(w)w.hidden=true;discNeed=false;return}
     const date=$("#gk-date").value||e.date;let m;
     try{m=await gkListPrices(date)}catch(x){el.textContent="";return}
-    const lp=m[e.madde_kodu];const amt=parseAmt($("#gk-amount").value);const q=parseAmt(($("#gk-qty")||{}).value||"1");const qty=isNaN(q)||q<=0?1:q;
+    const lp=m[e.madde_kodu];const amt=parseAmt($("#gk-amount").value);const q=gkAdet(($("#gk-qty")||{}).value||"1");const qty=isNaN(q)||q<=0?1:q;
     if(!lp){el.innerHTML='<span class="muted">Bu ürün için liste fiyatı tanımlı değil; indirim kontrolü yapılamaz.</span>';w.hidden=true;discNeed=false;return}
     const net=(lp.list-lp.oliz)*qty;const ex=Math.round((net-(isNaN(amt)?net:amt))*100)/100;
     discNeed=ex>0.5;w.hidden=!discNeed;
@@ -2146,7 +2149,7 @@ function openGk(e,preset){
     const g=id=>{const el=document.getElementById(id);return el?el.value:undefined};
     e.area_id=g("gk-area")||e.area_id;e.date=g("gk-date")||e.date;e.customer=g("gk-cust")??e.customer;e.note=g("gk-note")??e.note;
     const a=parseAmt(g("gk-amount")||"");e.amount=isNaN(a)?"":a;e.pay=g("gk-pay")||e.pay;e.card=g("gk-card")??e.card;e.installments=g("gk-inst")?+g("gk-inst"):e.installments;
-    const q=parseAmt(g("gk-qty")||"");if(!isNaN(q)&&q>0)e.qty=q;e.rep=g("gk-rep")??e.rep;e.discount_reason=g("gk-reason")??e.discount_reason;
+    const q=gkAdet(g("gk-qty")||"");if(!isNaN(q)&&q>0)e.qty=q;e.rep=g("gk-rep")??e.rep;e.discount_reason=g("gk-reason")??e.discount_reason;
     if(g("gk-prod")===""){e.madde_kodu=null}
   }
   async function save(again){
