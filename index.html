@@ -5295,6 +5295,11 @@ function vGider(){
       <div class="kpi"><label>Değişken giderler</label><div class="v num">${TL(sum(byTur.degisken))}</div><div class="s">${fmt0.format(byTur.degisken.length)} kayıt · ikram, poşet, tamir…</div></div>
       <div class="kpi"><label>Bekleyen ödeme</label><div class="v num ${bekl.length?"neg":""}">${TL(sum(bekl))}</div><div class="s">${bekl.length?fmt0.format(bekl.length)+" kayıt · vadesi gelince ödendi işaretleyin":"Bekleyen yok"}${karDisi.length?` · ${TL(sum(karDisi))} mal alımı kâra girmez`:""}</div></div>
     </section></section>
+  <section class="panel" style="padding-bottom:14px"><form id="gdAraF" role="search" style="display:flex;gap:8px;flex-wrap:wrap">
+    <input id="gdAra" type="search" autocomplete="off" aria-label="Giderlerde ara" placeholder="Giderlerde ara: multinet, kira, damacana, güneşli elektrik…" value="${esc(GD.ara||"")}" style="flex:1 1 240px;font-size:16px;padding:11px 12px">
+    <button class="btn primary" type="submit">Ara</button><button class="btn" type="button" id="gdAraX" ${GD.ara?"":"hidden"}>Temizle</button></form></section>
+  <div id="gdAraS" ${GD.ara?"":"hidden"}>${GD.ara?gdAraHtml():""}</div>
+  <div id="gdIc" ${GD.ara?"hidden":""}>
   <div class="typepick" id="gdTur" style="margin:0 0 14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))">${GD_TUR.map(([v,l])=>`<button type="button" data-t="${v}" data-v="${v==="sabit"?"transfer":"gider"}" aria-pressed="${!rapor&&tur===v}" style="padding:14px 10px;font-size:17px;line-height:1.45">${l}<br><span class="num" style="font-weight:600;font-size:15px">${TL(sum(byTur[v]))} · ${fmt0.format(byTur[v].length)} kayıt</span></button>`).join("")}<button type="button" data-t="rapor" data-v="gelir" aria-pressed="${rapor}" style="padding:14px 10px;font-size:17px;line-height:1.45">Aylık Gider Raporu<br><span style="font-weight:600;font-size:15px">Mağaza Özeti ve Kasa Dışı Giderler</span></button></div>
   ${rapor?vGdRapor(m):`
   ${kasa.length?`<section class="panel" style="border-color:var(--warn)"><div class="panel-h"><h2>Gider olmayabilir · ${kasa.length} kayıt</h2><div class="hint">Açıklamasına göre bankaya yatırma veya cariye çıkış gibi görünüyor. Bunlar Günlük İşlem'de “Kasa çıkışı” olarak girilmeliydi; şu an gider toplamına dahil.</div></div>
@@ -5318,7 +5323,7 @@ function vGider(){
       <td>${t.status==="odendi"?'<span class="chip in">Ödendi</span>':`<span class="chip warn">Bekliyor</span>`}</td><td class="r num"><b>${TL(t.amount)}</b></td>
       ${W?`<td style="white-space:nowrap">${t.manual_txn_id?'<span class="muted" style="font-size:12px">Günlük İşlem\'den</span>':`${t.status!=="odendi"?`<button class="btn sm" type="button" data-gdpaid="${t.id}">Ödendi</button> `:""}<button class="btn sm" type="button" data-gdedit="${t.id}">Düzenle</button>`}</td>`:""}</tr>`}).join("")}
     </tbody><tfoot><tr><td colspan="7">Toplam</td><td class="r num">${TL(sum(L))}</td>${W?"<td></td>":""}</tr></tfoot></table></div>`:`<div class="empty">${T.length?"Bu süzgeçle eşleşen gider yok.":`${ymLabel(m)} için ${tur==="sabit"?"sabit":"değişken"} gider kaydı yok.${W?' Sağ üstteki "Gider ekle" ile başlayın.':""}`}</div>`}
-  </section>`}`;
+  </section>`}</div>`;
 }
 function openGider(t){
   const isNew=!t;
@@ -5389,6 +5394,7 @@ function bindGider(){
   const q=$("#gdQ");if(q){let tm;q.oninput=()=>{clearTimeout(tm);tm=setTimeout(()=>{GD.q=q.value;render();const n=$("#gdQ");if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)}}
   document.querySelectorAll("#gdTur button").forEach(b=>b.onclick=()=>{GD.tur=b.dataset.t;render()});
   if(GD.tur==="rapor")bindGdRapor(gdMonth());
+  gdAraBagla();
   document.querySelectorAll("#app [data-gdkalem]").forEach(tr=>tr.onclick=()=>{GD.q=GD.q===tr.dataset.gdkalem?"":tr.dataset.gdkalem;render()});
   const nw=$("#gdNew");if(nw)nw.onclick=()=>openGider();
   const cp=$("#gdCopy");if(cp)cp.onclick=gdCopyPrev;
@@ -5410,15 +5416,47 @@ function gdrRows(ym){if(GRP.cache[ym])return GRP.cache[ym];
   if(!GRP.wait[ym]){GRP.wait[ym]=1;sb.from("gider_rapor").select("*").eq("ym",ym).then(({data,error})=>{if(error)GRP.cerr[ym]=error.message||"okunamadı";else delete GRP.cerr[ym];GRP.cache[ym]=error?[]:(data||[]).map(r=>({...r,amount:Number(r.amount)}));delete GRP.wait[ym];render()})}
   return[]}
 /* Otomatik yenileme: kasa dışı giderler başka ekrandan değişince */
-async function gdrTazele(){GRP.cache={};if(S.view==="gider"&&GD.tur==="rapor")await gdrLoad(gdMonth(),true);else GRP.ym=null}
+async function gdrTazele(){GRP.cache={};GRP.all=null;if(S.view==="gider"&&GD.tur==="rapor")await gdrLoad(gdMonth(),true);else GRP.ym=null}
 const gdrUp=t=>String(t).toLocaleUpperCase("tr");
 const gdrUnitName=u=>u==="ortak"?"Ortak":areaName(u).replace(/ Mağaza$/,"");
 async function gdrLoad(ym,force){if(!force&&GRP.ym===ym)return;GRP.ym=ym;GRP.busy=true;GRP.err=null;
   try{const{data,error}=await sb.from("gider_rapor").select("*").eq("ym",ym);if(error)throw error;GRP.rows=(data||[]).map(r=>({...r,amount:Number(r.amount)}))}
   catch(e){GRP.rows=[];GRP.err=e.message||String(e)}
-  if(!GRP.err){GRP.cache[ym]=GRP.rows;delete GRP.cerr[ym]}
+  if(!GRP.err){GRP.cache[ym]=GRP.rows;delete GRP.cerr[ym];GRP.all=null}
   GRP.busy=false;if(S.view==="gider"&&GD.tur==="rapor")render()}
 function gdrElle(u,tur,k){const r=GRP.rows.find(x=>x.unit===u&&x.tur===tur&&x.kalem===k);return r?r.amount:0}
+/* === GİDERLERDE ARAMA === bütün aylar: kasa kayıtları (txns) + kasa dışı giderler ve gelirler (gider_rapor) */
+async function gdAraYukle(){if(GRP.all||GRP.allW)return;GRP.allW=1;GRP.allErr=null;
+  try{GRP.all=(await gkFetch("gider_rapor",null,"id")).map(r=>({...r,amount:Number(r.amount)}))}catch(e){GRP.all=[];GRP.allErr=errMsg(e)}
+  GRP.allW=0;gdAraCiz()}
+function gdAraBul(q){
+  const K=svKey(q).split(" ").filter(Boolean);if(!K.length)return[];
+  const uy=t=>{const w=svKey(t).split(" ");return K.every(k=>w.some(x=>x.startsWith(k)))},out=[];
+  S.txns.forEach(t=>{if(t.type!=="gider")return;const g=gdSinif(t),b=t.area_id?areaName(t.area_id):"Ortak",ym=t.date.slice(0,7);
+    if(uy([g.kalem,gdText(t),b,ymLabel(ym),g.tur==="sabit"?"sabit":"değişken",Math.round(t.amount)].join(" ")))
+      out.push({ym,tarih:dTR(t.date),s:t.date,birim:b,u:t.area_id||"ortak",tip:g.tur,kalem:g.kalem,acik:gdText(t)||"—",kay:"Kasa",tutar:t.amount,dis:g.kasa||t.status!=="odendi"||EXCLUDED_CATS.includes(t.category)})});
+  (GRP.all||[]).forEach(r=>{const b=r.unit==="ortak"?"Ortak":areaName(r.unit);
+    if(uy([r.kalem,b,ymLabel(r.ym),r.tur==="gelir"?"gelir":r.tur==="sabit"?"sabit":"değişken","kasa dışı",Math.round(r.amount)].join(" ")))
+      out.push({ym:r.ym,tarih:ymLabel(r.ym),s:r.ym+"-99",birim:b,u:r.unit,tip:r.tur,kalem:r.kalem,acik:"Aylık toplam",kay:"Kasa dışı",tutar:r.tur==="gelir"?-r.amount:r.amount,dis:false})});
+  return out.sort((a,b)=>b.s.localeCompare(a.s)||a.birim.localeCompare(b.birim,"tr"))}
+function gdAraHtml(){
+  if(!GRP.all){gdAraYukle();return'<div class="empty">Aranıyor…</div>'}
+  const L=gdAraBul(GD.ara),say=L.filter(x=>!x.dis),top=A=>A.reduce((s,x)=>s+x.tutar,0),tipL={sabit:"Sabit",degisken:"Değişken",gelir:"Gelir"};
+  const err=GRP.allErr?`<div class="banner bad"><span>Kasa dışı giderler okunamadı; sonuçlar eksik olabilir. ${esc(GRP.allErr)}</span></div>`:"";
+  if(!L.length)return err+`<div class="empty">“${esc(GD.ara)}” için gider bulunamadı. Toplu girilen tutarların (ör. Kasa Dışı “DEĞİŞKEN”) içindeki tek tek kalemler aranamaz.</div>`;
+  const aylar=[...new Set(L.map(x=>x.ym))].sort().reverse(),birim=[...new Set(L.map(x=>x.birim))].sort((a,b)=>{const f=n=>{n=svKey(n);return n.includes("gunesli")?0:n.includes("parseller")?1:n==="ortak"?3:2};return f(a)-f(b)});
+  return err+`<section class="panel"><div class="panel-h"><div><h2 style="font-size:20px">“${esc(GD.ara)}” · ${fmt0.format(L.length)} kayıt · ${TL(top(say))}</h2><div class="hint" style="font-size:14px">Bütün aylar, kasa ve kasa dışı giderler birlikte. Gelirler eksi yazılır.</div></div></div>
+    <div class="tbl-wrap"><table class="gr-t" style="min-width:0;width:100%"><thead><tr><th>Ay</th>${birim.map(b=>`<th class="r">${esc(b.replace(/ Mağaza$/,""))}</th>`).join("")}<th class="r">Toplam</th></tr></thead><tbody>
+    ${aylar.map(a=>{const A=say.filter(x=>x.ym===a);return`<tr><td>${ymLabel(a)}</td>${birim.map(b=>{const B=A.filter(x=>x.birim===b);return`<td class="r num">${B.length?TL(top(B)):"—"}</td>`}).join("")}<td class="r num"><b>${TL(top(A))}</b></td></tr>`}).join("")}</tbody></table></div></section>
+  <section class="panel" style="margin-top:20px"><div class="panel-h"><h2>Kayıtlar</h2></div><div class="tbl-wrap"><table class="gr-t" style="min-width:680px"><thead><tr><th>Tarih</th><th>Birim</th><th>Gider Adı</th><th>Açıklama</th><th>Kaynak</th><th class="r">Tutar</th></tr></thead><tbody>
+    ${L.map(x=>`<tr><td class="num" style="white-space:nowrap">${x.tarih}</td><td>${esc(x.birim.replace(/ Mağaza$/,""))}</td><td><span class="chip ${x.tip==="gelir"?"in":x.tip==="sabit"?"xfer":"out"}" style="font-size:11px">${tipL[x.tip]}</span> <b>${esc(x.kalem)}</b></td><td style="white-space:normal;max-width:320px">${esc(x.acik)}</td><td>${x.kay}${x.dis?' <span class="chip warn">toplama girmez</span>':""}</td><td class="r num"><b>${TL(x.tutar)}</b></td></tr>`).join("")}
+    </tbody><tfoot><tr><td colspan="5">Toplam</td><td class="r num">${TL(top(say))}</td></tr></tfoot></table></div></section>`}
+function gdAraCiz(){const b=$("#gdAraS"),ic=$("#gdIc"),x=$("#gdAraX");if(!b||!ic)return;
+  b.hidden=!GD.ara;ic.hidden=!!GD.ara;x.hidden=!GD.ara;b.innerHTML=GD.ara?gdAraHtml():""}
+function gdAraBagla(){const i=$("#gdAra"),f=$("#gdAraF");if(!i)return;let z;
+  const git=()=>{clearTimeout(z);GD.ara=i.value.trim();gdAraCiz()};
+  i.oninput=()=>{clearTimeout(z);z=setTimeout(git,200)};f.onsubmit=e=>{e.preventDefault();git()};
+  $("#gdAraX").onclick=()=>{i.value="";git();i.focus()}}
 /* Rapor modeli: her birim için satırlar {tip, kalem, oto, elle, tutar, giris} */
 function gdrModel(m){
   const all=gdOf(m).filter(t=>t.status==="odendi"&&!EXCLUDED_CATS.includes(t.category)),sira=a=>{const n=svKey(a.name);return n.includes("gunesli")?0:n.includes("parseller")?1:2}, /* Güneşli ve Parseller yan yana, diğerleri sonra */
