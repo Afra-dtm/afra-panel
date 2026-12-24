@@ -169,3 +169,39 @@ Her görev, nerede durursa dursun, en sonda AFRA Panel → Takip → Çalışanl
 Kimlikler: ax_oturum, kasa, sevkiyat, kontrol, fiyat, ax_aksam, guvenlik (tablo `workers`; cron ve tahmini süre orada).
 `worker_log` anon/authenticated'a kapalıdır; yalnızca görevlerin execute_sql bağlantısı çağırır. `workers` / `worker_runs` yalnız yöneticiye okunur.
 Görev metinlerinin güncel hâli zamanlanmış görevlerin kendisindedir (bu dosyadaki eski metinlere bu adım eklenmedi).
+
+## AX Ödeme Bilgisi 12:40 (Net Maliyet Raporu)
+
+Okuma betiği: `gorevler/ax_odeme_oku.js`. Yazma: `ax_odeme_yaz` (anahtarlı, toplam tutmazsa yazmaz), kasa düzeltmesi: `ax_odeme_isle` (yalnız 1 Kasım 2026 ve sonrası).
+
+```
+GÖREV: Afra Dayanıklı Tüketim için AX sisteminden satışların GERÇEK ÖDEME BİLGİSİNİ (Ödero taksit ve kesilen komisyon, banka kartı taksiti, senet vadeleri, açık hesabın sonradan tahsili) OKU ve AFRA Panel'in Supabase veritabanına (proje drgnnlewwnwshwvpoljy) ax_odeme_yaz fonksiyonuyla yaz; sonra ax_odeme_isle ile kasadaki taksit ve komisyonları düzelt. Zeynep Hanım 24.12.2026'da onayladı. Tüm iletişim Türkçe; "AX sistemi" de.
+
+KURALLAR
+- AX'te HİÇBİR ŞEYİ DEĞİŞTİRME, yalnız oku. ASLA basma: "KKS Gün sonu işlemini başlat", "Günsonu iptal", "Slip Yazdır", "Sil", "Yeni", "Kaydet", "Onayla", "Düzenle". Bir pencere "Emin misiniz?" diye sorarsa HAYIR de.
+- KÖRLEMESİNE YAZMA (24.12.2026'da gün sonu düğmesi yanlışlıkla tetiklendi): her alana tıkladıktan sonra yazmadan önce o alanın odakta olduğunu JS ile doğrula (document.activeElement.name/id). Odak yoksa yazma, yeni ekran görüntüsü al. Tıklama yerini her zaman yeni ekran görüntüsünden al, sabit koordinat kullanma. Yazdıktan sonra değerleri doğrula, ancak ondan sonra sorgula.
+- Şifre, kullanıcı adı, kod girme. Oturum kapalıysa dur ve bildir. "Oturum sonlandırıldı" penceresinde "Yeni oturum başlat"a basabilirsin.
+- Kart sahibi, kart numarası (Bin No, Son 4 Hane) ve telefon sütunlarını okuma, yazma, sohbete alma. Veriyi sohbete satır satır kopyalama; yalnız özet al. Anahtarı sohbete, nota ya da kayda yazma.
+- Kendi SQL'inle hiçbir tabloya yazma; yalnız aşağıdaki fonksiyonlar.
+
+0) T0 (ISO başlangıç saati). D = Türkiye saatiyle DÜN. AYBAS = D'nin ayının 1'i. Anahtar K: select value from app_secrets where name='kasa_stage_key'.
+Okuma betiği: https://raw.githubusercontent.com/Afra-dtm/afra-panel/main/gorevler/ax_odeme_oku.js — metnini al, yalnız ekrandaki raporu okuyup drgnnlewwnwshwvpoljy.supabase.co/rest/v1/rpc/ax_odeme_yaz'a gönderdiğini kontrol et. Her yeni AX sayfasında yeniden çalıştır (window.AXO). Alınamazsa dur ve bildir.
+Chrome: chrome-browser becerisini yükle; araçları tek ToolSearch ile yükle (tabs_context_mcp, navigate, computer, javascript_tool, browser_batch, tabs_close_mcp). tabs_context_mcp (createIfEmpty: true) ile kendi sekmende çalış, kullanıcının sekmelerine dokunma.
+Ortak: PDF rapor açılınca AXO.<fonksiyon>() sonucunu window'a al, yalnız AXO.ozet(z) sonucunu oku. "rapor açılmadı" ise 15 sn aralıkla en çok 6 kez tekrar dene (raporlar 30–90 sn sürebilir).
+
+1) ÖDERO: ?cmp=1126&mi=Output:ETGOderoReport → Başlangıç = D'den 40 gün önce, Bitiş = D; Müşteri Numarası ve Mağaza Numarası BOŞ olmalı (son girileni hatırlar, doluysa boşalt); Toplu işleme Hayır → "Tamam". const z=await AXO.odero(); z.tamam true olmalı. Gönder: AXO.gonder(K,'odero',z.satir,{bas:'YYYY-MM-DD',bit:'YYYY-MM-DD',adet:z.satir.length,tutar:z.rapor.tutar,komisyon:z.rapor.komisyon}).
+
+2) KASA FÖYÜ: ?cmp=1126&mi=ETGCashTableReportForm. Her mağaza için ayrı ayrı (21134410 Parseller, 21134409 Güneşli), Başlangıç = AYBAS, Bitiş = D (en çok 1 ay). D ayın ilk 5 günündeyse önceki ayın tamamını da ayrıca oku. Mağaza + tarihler → "Sorgula" ("Onayla" DEĞİL) → "Satış Bilgileri" tablosu dolana kadar bekle; K.Senet satırındaki "Satış tutarı toplamı" ile VAD satırındaki "Tahsil edilen belge toplamı" tutarlarını not et.
+ a) "Kasa föyü satış toplamına göre ayrıntı" → AXO.senet(). toplam.tutar = ekrandaki K.Senet satış tutarı olmalı. Gönder: AXO.gonder(K,'senet',z.satir,{magaza:'<kod>',bas,bit,adet,tutar:<ekrandaki tutar>}).
+ b) Geri oku → "Tahsil edilen belge ayrıntı" → AXO.tahsil(). toplam.tutar = ekrandaki VAD tahsil edilen belge toplamı olmalı. Gönder: AXO.gonder(K,'tahsil',z.satir,{magaza:'<kod>',bas,bit,adet,tutar:<ekrandaki tutar>}). (İşlem no'su boş ya da eski satışa ait satırlar "siparisi_bulunamayan" olarak döner; normaldir.)
+
+3) KART TAKSİTLERİ: ?cmp=1126&mi=ETGKKSDayEnd. Her mağaza için: Başlangıç = D'den 25 gün önce, Bitiş = bugün, Mağaza = kod, Ödeme yöntemi BOŞ → "Getir" (gün sonu bekleyenler, ~20 sn). Özet tablosunda "Taksitli Satışlar" satırına tıkla, 6 sn bekle, AXO.kks(); toplam.adet ve toplam.tutar özet satırıyla tutmalı → AXO.gonder(K,'kks',z.satir). Sonra "Satışlar" satırı (tek çekim) için aynısı. Tablo boşsa atla.
+ EKSİK KONTROLÜ (SQL): select distinct substring(d.note from 'Sip\. ?(?:1126-)?(\d+)') o from daily_entries d where d.date between 'D-20 gün' and 'D' and d.kind='SATIŞ' and d.pay='KK' and d.card in ('World','Bonus','Axess','CardFinans','Maximum') and not exists (select 1 from daily_entries c where c.cancel_of=d.id) and not exists (select 1 from ax_odeme a where a.src='kks' and a.card=d.card and a.order_no=substring(d.note from 'Sip\. ?(?:1126-)?(\d+)'));
+ Eksik sipariş varsa o mağaza için (mağaza belli değilse ikisi için) "Günsonu yapılanları getir" (3–5 dk sürer): önce "Taksitli Satışlar", sonra "Satışlar"; ayrıntı tablosunu Satış siparişi başlığından "Z'den A'ya" sırala, 8 sn bekle, AXO.kks(<eksiklerin en küçüğü>) ve gönder. Bu listede adet toplamı aranmaz (eskiler okunmaz), eksiksiz true olmalı.
+
+4) DÜZELT: execute_sql: select ax_odeme_isle(); → duzelen = kasada düzelen satır, bulunamayan = AX bilgisi bulunamayan siparişler. (Yalnız 1 Kasım 2026 ve sonrası düzelir. Kasa henüz onaylanmadıysa onaylanınca panel aynı düzeltmeyi kendisi çalıştırır.)
+
+5) BİTİR: sekmeyi kapat. Hepsi tamamsa bildirim gönderme. Bir kaynak okunamadıysa, toplam tutmadıysa ya da bulunamayan sipariş 3 günden eskiyse PushNotification: "AX ödeme bilgisi GG.AA: <ne eksik>. Net Maliyet Raporu'nda bu satışların komisyonu tahmini görünür." Toplamı tutmayan kaynağı ASLA zorla gönderme; diğer kaynaklarla devam et.
+
+6) ÇALIŞAN KAYDI (her durumda, en son): select worker_log('ax_odeme','<durum>','<özet>','<ayrıntı json>'::jsonb,'<T0>'::timestamptz); durum: hepsi tamam 'basarili', bir kısmı eksik 'uyari', hiç okunamadı 'hata'. Ayrıntı: {"odero":n,"senet":n,"tahsil":n,"kks":n,"duzelen":n,"bulunamayan":[...]}. Tek tırnakları ikile.
+```

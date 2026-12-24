@@ -180,6 +180,7 @@ main{display:flex;flex-direction:column;gap:20px;padding-top:20px}
 .sp-rep td small{display:block;font-size:10.5px;color:var(--ink-3);line-height:1.2}
 .sp-def{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px 18px;font-size:12px;color:var(--ink-2);line-height:1.45}
 .sp-def b{display:block;color:var(--ink);font-size:12px}
+.nm-s{all:unset;cursor:pointer}.nm-s:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.nm-g td{background:var(--surface-2);font-weight:600}.nm-g .nm-s{color:var(--accent)}.nm-t{font-size:12px}.nm-t th,.nm-t td{padding:7px 8px!important}.nm-t td:not(.num),.nm-t th{white-space:normal}.nm-t th{letter-spacing:.03em;vertical-align:bottom}.nm-t .chip{font-size:10px;padding:1px 6px}.nm-i{padding-left:26px!important;color:var(--ink-2)}.nm2{grid-template-columns:repeat(2,minmax(0,1fr))}#nmBody{display:contents}
 .sp-def sup{color:var(--accent);font-weight:700}
 .grid2.eq{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
 @media (max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
@@ -600,7 +601,7 @@ function navGroups(){
   if(!S.isAdmin){const g=[];PAGES.filter(p=>can(p[0])).forEach(([k,l,h,ic])=>{let x=g.find(y=>y[0]===h);if(!x)g.push(x=[h,[]]);x[1].push([k,l,ic])});return g}
   return[
     ["Mağaza",[["gunluk","Günlük Kasa","kasa"],["islem","Günlük İşlem","islem"],["gider","Giderler","gider"]]],
-    ["Raporlar",[["grapor","Günlük Rapor","rapor"],["prapor","Perakende Raporu","rapor"],["satis","Aylık Satış Analizi","satis"],["sepet","Sepet & Çapraz Satış","capraz"]]],
+    ["Raporlar",[["grapor","Günlük Rapor","rapor"],["prapor","Perakende Raporu","rapor"],["satis","Aylık Satış Analizi","satis"],["netmal","Net Maliyet Raporu","satis"],["sepet","Sepet & Çapraz Satış","capraz"]]],
     ["Takip",[["sevk","Sevkiyat Kontrolü","sevk"],["bodk","BOD Karşılaştırma","kontrol"],["kontrol","Kontrol","kontrol"],["arcelik","Arçelik Ödeme","odeme"],["webfiyat","Arçelik Fiyatları","fiyat"],["alis","Alış Fiyatları","fiyat"],["calisan","Çalışanlar","kisi"]]],
     ["Web Sitesi",[["websip","Web Siparişleri","sepet"]]],
     ["Personel",[["izin","İzin Takibi","izin"],["prim","Prim Hesaplama","prim"],["kullanici","Kullanıcılar","kisi"]]],
@@ -651,7 +652,7 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden)return;auto
    3) Canlı bağlantı kurulamazsa 60 sn'de bir yoklanır.
    4) Yeni sürüm yayınlanınca sayfa kendini yeniler.
    Pencere (form) açıkken, bir alana yazı yazılırken ya da metin seçiliyken beklenir. */
-const RT_VIEWS={daily_entries:["gunluk","grapor","prapor","kontrol","prim"],kasa_close:["gunluk","kontrol"],kasa_staging:["gunluk"],
+const RT_VIEWS={daily_entries:["gunluk","grapor","prapor","kontrol","prim","netmal"],kasa_close:["gunluk","kontrol"],kasa_staging:["gunluk"],
   manual_txns:["islem","gider"],manual_kasa_start:["islem"],shipments:["sevk"],customer_pay_alerts:["sevk"],txns:["*"],
   leave_requests:["*"],verify_runs:["kontrol"],arcelik_uploads:["arcelik"],site_orders:["websip"],backdate_rules:["*"],gider_rapor:["gider","satis"]};
 const AUTO={stale:new Set(),base:false,t:null,busy:false,rt:null,rtOk:false,newVer:false};
@@ -665,7 +666,7 @@ function autoView(v){
   switch(v){
     case"gunluk":return Promise.all([gkLoad(true),ksLoad(true)]);case"islem":return mtLoad();case"sevk":return svLoad(true);
     case"grapor":case"prapor":return grLoad();case"kontrol":return ktLoad(true);case"arcelik":return arLoad(true);
-    case"websip":return wsLoad(true);case"prim":return prLoad();case"gider":case"satis":return gdrTazele();default:return null;
+    case"websip":return wsLoad(true);case"prim":return prLoad();case"netmal":return nmLoad();case"gider":case"satis":return gdrTazele();default:return null;
   }
 }
 function autoQueue(views,base){views.forEach(v=>AUTO.stale.add(v));if(base)AUTO.base=true;clearTimeout(AUTO.t);AUTO.t=setTimeout(autoRun,1500)}
@@ -720,7 +721,7 @@ const creatorName=id=>{const p=S.profiles.find(x=>x.id===id);return p?(p.full_na
 function render(){
   let h="";
   if(!S.isAdmin&&!S.areas.length)h+=`<div class="banner info">Size henüz bir mağaza atanmamış. Kayıt girebilmek için yöneticinizden yetki isteyin.</div>`;
-  const V={ozet:vOzet,planli:vPlanli,hareket:vHareket,hesap:vHesap,rapor:vRapor,satis:vSatis,gunluk:vGunluk,islem:vIslem,grapor:()=>vGRapor("analiz"),prapor:()=>vGRapor("perakende"),kontrol:vKontrol,fiyat:vFiyat,kullanici:vKullanici,yedek:vYedek,geri:vGeri,calisan:vCalisan,arcelik:vArcelik,izin:vIzin,sevk:vSevk,bodk:vBodk,webfiyat:vWebFiyat,alis:vAlis,websip:vWebSip,gider:vGider,prim:vPrim,sepet:vSepet,iptal:vIptal};
+  const V={ozet:vOzet,planli:vPlanli,hareket:vHareket,hesap:vHesap,rapor:vRapor,satis:vSatis,gunluk:vGunluk,islem:vIslem,grapor:()=>vGRapor("analiz"),prapor:()=>vGRapor("perakende"),kontrol:vKontrol,fiyat:vFiyat,kullanici:vKullanici,yedek:vYedek,geri:vGeri,calisan:vCalisan,arcelik:vArcelik,izin:vIzin,sevk:vSevk,bodk:vBodk,webfiyat:vWebFiyat,alis:vAlis,websip:vWebSip,gider:vGider,prim:vPrim,sepet:vSepet,iptal:vIptal,netmal:vNetMal};
   if(!viewAllowed(S.view))S.view=firstView();
   if(!S.view){$("#pageTitle").textContent="Hoş geldiniz";$("#app").innerHTML='<div class="banner info"><span>Size henüz bir sayfa yetkisi verilmedi. Yöneticinizden yetki isteyin.</span></div>';return}
   if(!S.isAdmin&&VIEW_ONLY.has(S.view))h+='<div class="banner info"><span>Bu sayfayı görüntüleme yetkiniz var. Değişiklikleri yalnızca yöneticiler yapabilir.</span></div>';
@@ -2802,6 +2803,7 @@ async function akPreview(){
     await akSaveAxPrices(plan.L);
     await akVerify(plan.L);
     if(KS.cur){const b=KS.cur;KS.cur=null;await ksDecide(b.id,"onaylandi");
+      try{await sb.rpc("ax_odeme_isle")}catch(e){} /* gerçek taksit ve komisyon (AX) */
       if(b.src_amount!=null){const L=plan.L;await vrLog({kind:"kasa_gun",date_from:b.date_from,date_to:b.date_to,checker:"aktarim",source_label:"Dynamics ekran toplamı (ajan) · "+(b.run_label||b.batch),
         src_rows:b.src_rows,src_amount:+b.src_amount,sys_rows:L.length,sys_amount:r2(L.reduce((a,l)=>a+l.amount,0)),status:vrStatus(+b.src_amount,L.reduce((a,l)=>a+l.amount,0)),summary:"Ajanın Dynamics ekranında okuduğu toplam ile aktarıma gelen satırların toplamı"})}}
     closeModal();await gkEnsureBase(true);
@@ -3339,9 +3341,202 @@ function bindIptal(){
     await afraWrite(wb,`Iptaller_${IP.period}.xlsx`,{title:"İptaller · "+ymLabel(IP.period),subtitle:"Günlük Kasa İPTAL kayıtları, iptal tarihine göre"});
   };
 }
+/* === NET MALİYET RAPORU (yönetici) ===
+   Her satışın gerçek ödemesi (ax_odeme: ödeme planı, Ödero raporu, kart gün sonu, senet vadeleri, sonradan tahsilat) ile
+   ürün maliyeti + komisyon + senet vade maliyeti. İptaller asıl satıştan düşülür.
+   Ödero komisyonu AX'in kestiği tutardır; diğer kartlarda Fiyat & Komisyon'daki POS oranı (Zeynep, 24.12.2026). */
+const NM={from:null,to:null,key:null,loading:false,err:null,rows:[],m:"",t:"",z:"",r:"",q:"",zar:false,so:"d",dir:-1,lim:100,at:null,eksik:0};
+const NM_VADE=3.5,NM_PESIN_AY=3; /* 1+3 peşin fiyat, sonrası ayda %3,5 */
+const NM_YON=["Ödero","Banka / kredi kartı","K. Senet","Nakit","Havale / EFT","Açık hesap","Virman","Diğer"];
+const nmKey=()=>NM.from+"|"+NM.to;
+const nmBank=s=>{s=normTR(s);return/GARANT|BONUS/.test(s)?"Bonus":/YAPI|YKB|WORLD/.test(s)?"World":/Zİ|ZI/.test(s)?"Ziraat":/AKBANK|AXESS/.test(s)?"Axess":/FİNANS|FINANS/.test(s)?"CardFinans":/HALK|PARAF/.test(s)?"Paraf":/İŞ|MAXIMUM/.test(s)?"Maximum":"Kart"};
+const nmOrd=e=>{const m=/Sip\. ?(?:1126-)?(M?\d+)/.exec(e.note||"");return m?m[1]:null};
+const nmAy=(a,b)=>Math.max(0,Math.round((Date.parse(b)-Date.parse(a))/864e5/30.4));
+/* sipariş → ödeme payları: [{m,c,t,a,k,...}] toplamı siparişin satış tutarına eşitlenir */
+function nmPlan(L,ax,kasa){
+  const T={},src={odero:{},kks:{},senet:{}};const push=(o,x)=>(T[o]=T[o]||[]).push(x);
+  ax.forEach(r=>{if(src[r.src])(src[r.src][r.order_no]=src[r.src][r.order_no]||[]).push(r)});
+  const kasaTk={};kasa.forEach(e=>{const o=nmOrd(e);if(o&&e.pay==="KK"&&+e.installments>1)kasaTk[o+"|"+e.card]=+e.installments});
+  const tkOf=(o,c,a,def)=>{const k=(src.kks[o]||[]).filter(r=>r.card===c&&+r.amount>0);const x=k.find(r=>Math.abs(r.amount-a)<1)||k[0];return x?+x.installments||1:kasaTk[o+"|"+c]||def||1};
+  const eksik=new Set(),neg=[],planVar=new Set();
+  ax.filter(r=>r.src==="plan").forEach(p=>{const t=normTR(p.method),a=+p.amount,o=p.order_no;planVar.add(o);if(Math.abs(a)<=5)return;
+    if(t.includes("NAKİT")){const x={m:"Nakit",a,cu:p.customer};push(o,x);if(a<0)neg.push([o,x])}
+    else if(t.includes("BANKA KARTI")||t.includes("KREDİ KARTI")){const c=nmBank(p.card);push(o,{m:"Banka / kredi kartı",c,t:tkOf(o,c,a,+p.installments),a})}
+    else if(t.includes("HAVALE")||t.includes("EFT"))push(o,{m:"Havale / EFT",a});
+    else if(t.includes("ÖDERO")){if(!src.odero[o]&&a>0){eksik.add(o);push(o,{m:"Ödero",t:kasaTk[o+"|Ödero"]||3,a,tah:1})}}
+    else if(t.includes("SENET")){if(!src.senet[o])push(o,{m:"K. Senet",a})}
+    else if(!/VAD/.test(t))push(o,{m:"Diğer",a})});
+  /* virman: aynı müşteride −X / +X nakit → para eski siparişten gelmiştir */
+  const poz={};Object.entries(T).forEach(([o,x])=>x.forEach(p=>{if(p.m==="Nakit"&&p.a>0){const k=normTR(p.cu)+"|"+p.a;(poz[k]=poz[k]||[]).push([o,p])}}));
+  neg.forEach(([o,n])=>{const A=(poz[normTR(n.cu)+"|"+(-n.a)]||[]).filter(([,p])=>!p.vf&&p.m==="Nakit");const x=A.find(([o2])=>o2!==o)||A[0];if(!x)return;
+    if(x[0]===o){x[1].m="_";n.m="_"}else{x[1].vf=o;x[1].m="Virman";n.m="_"}});
+  for(const o in src.senet)src.senet[o].forEach(r=>push(o,{m:"K. Senet",a:+r.amount,d:r.due_date}));
+  for(const o in src.odero)src.odero[o].forEach(r=>push(o,{m:"Ödero",t:+r.installments,a:+r.amount,k:+r.commission,v:+r.valor===1?1:0}));
+  ax.filter(r=>r.src==="tahsil").forEach(r=>{const x={a:+r.amount,late:1};push(r.order_no,/NAK/.test(normTR(r.method))?{...x,m:"Nakit"}:/EFT|HAVALE/.test(normTR(r.method))?{...x,m:"Havale / EFT"}:{...x,m:"Banka / kredi kartı",c:r.card,t:+r.installments||1})});
+  const tot={},gun={};L.forEach(l=>{if(!l.o)return;tot[l.o]=(tot[l.o]||0)+l.amount;if(!gun[l.o]||l.date<gun[l.o])gun[l.o]=l.date});
+  /* ödeme planı hiç yoksa (elle kayıt, henüz aktarılmamış) kasadaki ödeme türü kullanılır */
+  kasa.forEach(e=>{const o=nmOrd(e);if(!o||!(o in tot)||planVar.has(o)||src.odero[o]||src.senet[o]||e.kind!=="SATIŞ"||e.pay==="AH")return;
+    const a=+e.amount;push(o,e.pay==="KK"?{m:e.card==="Ödero"?"Ödero":"Banka / kredi kartı",c:e.card==="Ödero"?undefined:e.card,t:+e.installments||1,a,k:e.card==="Ödero"?+e.commission:undefined}:{m:e.pay==="N"?"Nakit":e.pay==="EFT"?"Havale / EFT":e.pay==="CS"?"K. Senet":"Diğer",a})});
+  const mix=(o,d=0)=>{const g={};(T[o]||[]).forEach(p=>{if(p.m==="_")return;
+    if(p.m==="Virman"){const s=d<2&&T[p.vf]?mix(p.vf,d+1).filter(x=>x.m!=="Virman"&&x.a>0):[],st=s.reduce((q,x)=>q+x.a,0);
+      if(st>=p.a*.9){s.forEach(x=>{const f=p.a/st,k=[x.m,x.c,x.t,x.v,"v"].join("|"),z=g[k]=g[k]||{...x,a:0,k:x.k==null?null:0,vir:p.vf};z.a+=x.a*f;if(x.k!=null)z.k+=x.k*f});return}
+      const k="Virman|"+p.vf,z=g[k]=g[k]||{m:"Virman",a:0,vir:p.vf};z.a+=p.a;return}
+    const k=[p.m,p.c,p.t,p.v,p.tah].join("|"),z=g[k]=g[k]||{m:p.m,c:p.c,t:p.t,v:p.v,tah:p.tah,a:0,k:p.k==null?null:0,ds:[]};z.a+=p.a;if(p.k!=null)z.k+=p.k;if(p.m==="K. Senet")z.ds.push([p.d,p.a]);if(p.late)z.late=1});
+    return Object.values(g).filter(x=>x.a>.5)};
+  const out={};
+  for(const o in tot){let m=mix(o).map(x=>({...x})),s=m.reduce((q,x)=>q+x.a,0);
+    if(s>tot[o]+5){const f=tot[o]/s;m.forEach(x=>{x.a*=f;if(x.k!=null)x.k*=f});s=tot[o]}
+    if(tot[o]-s>5)m.push({m:"Açık hesap",a:tot[o]-s});else if(s<tot[o]&&m.length)m[0].a+=tot[o]-s;
+    if(!m.length)m=[{m:"Açık hesap",a:tot[o]}];
+    m.forEach(x=>{
+      if(x.m==="K. Senet"){const D=x.ds?x.ds.filter(([d])=>d):[];x.n=D.length;const w=D.reduce((q,[,a])=>q+a,0);
+        if(w>0){x.ay=Math.max(...D.map(([d])=>nmAy(gun[o],d)));x.vr=D.reduce((q,[d,a])=>q+a*NM_VADE*Math.max(0,nmAy(gun[o],d)-NM_PESIN_AY),0)/w}}
+      if(x.k!=null)x.r=x.a?x.k/x.a*100:0;
+      else{const c=x.m==="Ödero"?"Ödero":x.c;const r=c?rateFor(c,x.t):0;x.r=r==null?0:r;if(c&&r==null&&x.t>1)x.oy=1}
+      x.f=x.a/tot[o]});
+    out[o]=m}
+  return{out,eksik:[...eksik].filter(o=>o in tot).length};
+}
+async function nmLoad(){
+  if(NM.loading)return;NM.loading=true;NM.err=null;const key=nmKey();
+  try{
+    const[,,,sat,ipt]=await Promise.all([gkEnsureBase(),sitepEnsure(NM.from,NM.to),axlpEnsure(NM.from,NM.to),
+      gkFetch("daily_entries",q=>q.gte("date",NM.from).lte("date",NM.to).eq("kind","SATIŞ")),gkFetch("daily_entries",q=>q.gte("date",NM.from).eq("kind","İPTAL"))]);
+    if(GK.err)throw{message:GK.err,_msg:true};
+    const can={};ipt.forEach(e=>{const c=can[e.cancel_of]=can[e.cancel_of]||{q:0,a:0};c.q+=+e.qty;c.a+=+e.amount});
+    const net=sat.map(e=>{const c=can[e.id];return c?{...e,qty:+e.qty-c.q,amount:+e.amount-c.a}:e}).filter(e=>+e.amount>.005&&+e.qty>.00001);
+    const L=grLines(net,true);L.forEach(l=>l.o=nmOrd(l)||"—"+l.id);
+    const nos=L.map(l=>+l.o).filter(n=>n>0),bas=nos.length?String(Math.max(0,Math.min(...nos)-9000)).padStart(6,"0"):"0";
+    const ax=await gkFetch("ax_odeme",q=>q.gte("order_no",bas),"id","src,order_no,customer,method,card,installments,amount,commission,valor,due_date,updated_at");
+    const{out,eksik}=nmPlan(L,ax,net);
+    NM.eksik=eksik;NM.at=ax.reduce((a,r)=>(r.src==="odero"||r.src==="kks")&&(!a||r.updated_at>a)?r.updated_at:a,null);
+    NM.rows=L.map(l=>({d:l.date,o:l.o[0]==="—"?"—":l.o,c:l.customer||"",u:l.urun,rep:l.rep||"",mz:/HESAP SEPET|PAZARYER/.test(normTR(l.rep))?"İnternet":areaName(l.area_id).replace(/ Mağaza$/,""),q:l.qty,s:l.amount,li:l.net,i:l.ind,ml:l.cost,area:l.area_id,p:out[l.o],
+      h:normTR([l.o,l.customer,l.urun,l.madde_kodu].join(" "))}));
+    NM.key=key;NM.lim=100;
+  }catch(e){NM.err=e._msg?e.message:errMsg(e)}
+  NM.loading=false;if(S.view==="netmal")render();
+}
+const nmTv=p=>p.m==="K. Senet"?(p.ay==null?"Vade yok":p.ay+" ay"):p.t?(p.t>1?p.t+" taksit":"Tek çekim"):"";
+const nmSub=p=>p.m==="Ödero"?nmTv(p)+(p.v?" · 1 gün valör":""):p.m==="Banka / kredi kartı"?p.c+" · "+nmTv(p).toLocaleLowerCase("tr"):p.m==="K. Senet"?(p.ay==null?"vade bilgisi yok":p.ay+" ay vade"):"";
+const nmZ=()=>({s:0,li:0,i:0,ml:0,sm:0,k:0,km:0,v:0,vm:0,n:0,yok:0});
+function nmAdd(g,r,ps){for(const p of ps){const f=p.f,k=r.s*f*p.r/100,v=r.s*f*(p.vr||0)/100;g.s+=r.s*f;g.k+=k;g.v+=v;if(r.i!=null){g.li+=r.li*f;g.i+=r.i*f}if(r.ml!=null){g.ml+=r.ml*f;g.sm+=r.s*f;g.km+=k;g.vm+=v}}g.n++;if(r.ml==null)g.yok++;return g}
+const nmNet=g=>g.sm-g.ml-g.km-g.vm;
+function nmSel(){const q=normTR(NM.q);
+  const X=NM.rows.filter(r=>(!NM.z||r.mz===NM.z)&&(!NM.r||r.rep===NM.r)&&(!q||r.h.includes(q))).map(r=>({r,ps:r.p.filter(p=>(!NM.m||p.m===NM.m)&&(!NM.t||nmTv(p)===NM.t))})).filter(x=>x.ps.length).map(x=>({...x,g:nmAdd(nmZ(),x.r,x.ps)})).filter(x=>!NM.zar||(x.r.ml!=null&&nmNet(x.g)<-.005));
+  const v={d:x=>x.r.d+x.r.o,s:x=>x.g.s,i:x=>x.g.li?x.g.i/x.g.li:-9,k:x=>x.g.k,n:x=>x.r.ml==null?-1e12:nmNet(x.g),y:x=>x.r.ml==null?-9:nmNet(x.g)/x.g.s}[NM.so];
+  const bos=x=>(NM.so==="n"||NM.so==="y")&&x.r.ml==null;return X.sort((a,b)=>{if(bos(a)||bos(b))return bos(a)-bos(b);const p=v(a),q2=v(b);return(p>q2?1:p<q2?-1:0)*NM.dir})}
+function nmGroup(X){const G={};X.forEach(x=>x.ps.forEach(p=>{const g=G[p.m]=G[p.m]||{t:nmZ(),s:{}};nmAdd(g.t,x.r,[p]);const k=nmSub(p);if(k){const y=g.s[k]=g.s[k]||{...nmZ(),sort:(p.c||"")+String(p.t||p.ay||0).padStart(3,"0")+(p.v?"b":"a")};nmAdd(y,x.r,[p])}}));
+  return NM_YON.filter(m=>G[m]).map(m=>({m,t:G[m].t,s:Object.entries(G[m].s).sort((a,b)=>a[1].sort.localeCompare(b[1].sort,"tr"))}))}
+const nmPer=()=>NM.from===NM.to?dTR(NM.from):dTR(NM.from)+" – "+dTR(NM.to);
+function vNetMal(){
+  if(!NM.from){NM.from=TODAY.slice(0,8)+"01";NM.to=TODAY}
+  if(!NM.err&&NM.key!==nmKey())nmLoad();
+  const uniq=a=>[...new Set(a)].filter(Boolean),opt=(A,v,t)=>`<option value="">${t}</option>`+A.map(x=>`<option ${x===v?"selected":""}>${esc(x)}</option>`).join("");
+  const ready=NM.key===nmKey(),R=ready?NM.rows:[];
+  const TK=uniq(R.flatMap(r=>r.p.filter(p=>!NM.m||p.m===NM.m).map(nmTv))).sort((a,b)=>/ay$/.test(a)-/ay$/.test(b)||(parseInt(a)||(a==="Tek çekim"?1:99))-(parseInt(b)||(b==="Tek çekim"?1:99)));
+  if(NM.t&&ready&&!TK.includes(NM.t))NM.t="";
+  const head=`<section class="panel"><div class="panel-h"><h2>Net Maliyet Raporu</h2>
+    <div class="filters">
+      <div class="seg" id="nmQuick">${[["dun","Dün"],["ay","Bu ay"],["gecenay","Geçen ay"]].map(([v,l])=>`<button type="button" data-v="${v}">${l}</button>`).join("")}</div>
+      <div class="dnav drange"><input type="date" id="nmFrom" value="${NM.from}" max="${TODAY}" aria-label="Başlangıç"><span class="muted">–</span><input type="date" id="nmTo" value="${NM.to}" max="${TODAY}" aria-label="Bitiş"></div>
+      <button class="btn sm" id="nmRefresh" type="button">Yenile</button>
+      <button class="btn sm primary" id="nmXlsx" type="button">Excel indir</button>
+    </div></div>
+    <div class="filters">
+      <select data-nm="m" aria-label="Ödeme yöntemi">${opt(NM_YON.filter(m=>R.some(r=>r.p.some(p=>p.m===m))),NM.m,"Tüm ödeme yöntemleri")}</select>
+      <select data-nm="t" aria-label="Taksit ya da vade">${opt(TK,NM.t,"Tüm taksit / vadeler")}</select>
+      <select data-nm="z" aria-label="Mağaza">${opt(uniq(R.map(r=>r.mz)).sort((a,b)=>a.localeCompare(b,"tr")),NM.z,"Tüm mağazalar")}</select>
+      <select data-nm="r" aria-label="Temsilci">${opt(uniq(R.map(r=>r.rep)).sort((a,b)=>a.localeCompare(b,"tr")),NM.r,"Tüm temsilciler")}</select>
+      <input type="search" id="nmQ" value="${esc(NM.q)}" placeholder="Müşteri, ürün, sipariş ara" aria-label="Ara">
+      <button class="btn sm${NM.zar?" primary":""}" type="button" id="nmZar" aria-pressed="${NM.zar}">Yalnız zararına</button>
+      <button class="btn sm" type="button" id="nmClr">Temizle</button>
+    </div>
+    <div class="hint">Her satışın gerçek ödemesiyle: <b>net maliyet = ürün maliyeti + komisyon + vade maliyeti</b>. İptaller düşülmüştür.${NM.at?` AX kart ve Ödero bilgisi: <b>${new Date(NM.at).toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})}</b>.`:""}</div>
+  </section>`;
+  if(NM.err)return head+`<div class="banner bad"><span>${esc(NM.err)}</span></div>`;
+  if(!ready)return head+'<div class="empty">Yükleniyor…</div>';
+  if(!R.length)return head+'<div class="empty">Bu tarih aralığında satış yok.</div>';
+  return head+`<div id="nmBody">${nmBody()}</div>`;
+}
+function nmBody(){
+  const X=nmSel(),T=nmZ();X.forEach(x=>nmAdd(T,x.r,x.ps));if(!X.length)return'<div class="empty">Bu süzgeçle satış yok.</div>';
+  const N=nmNet(T),t0=v=>fmt0.format(v),pp=v=>v==null||!isFinite(v)?"—":pc(Math.abs(v)<.0005?0:v),neg=v=>v<0?"neg":"";
+  const cell=g=>`<td class="r num">${t0(g.s)}</td><td class="r num">${t0(g.li)}</td><td class="r num">${pp(g.li?g.i/g.li:null)}</td><td class="r num">${t0(g.ml)}</td><td class="r num">${g.k?t0(g.k):"—"}</td><td class="r num">${g.k?pp(g.k/g.s):"—"}</td><td class="r num">${g.v?t0(g.v):"—"}</td><td class="r num">${t0(g.ml+g.k+g.v)}</td><td class="r num ${neg(nmNet(g))}"><b>${t0(nmNet(g))}</b></td><td class="r num ${neg(nmNet(g))}">${pp(g.sm?nmNet(g)/g.sm:null)}</td>`;
+  const H='<th class="r">Satış</th><th class="r">Net liste</th><th class="r">İskonto %</th><th class="r">Ürün maliyeti</th><th class="r">Komisyon</th><th class="r">Kom. %</th><th class="r">Vade maliyeti</th><th class="r">Net maliyet</th><th class="r">Net kâr</th><th class="r">Net kâr %</th>';
+  const th=(k,t,c="r")=>`<th class="${c}" aria-sort="${NM.so===k?(NM.dir>0?"ascending":"descending"):"none"}"><button type="button" class="nm-s" data-nms="${k}">${t}${NM.so===k?(NM.dir>0?" ▲":" ▼"):""}</button></th>`;
+  return`<section class="kpis">
+    <div class="kpi"><label>Satış</label><div class="v num">${TL(T.s)}</div><div class="s">${t0(X.length)} ürün satırı · iskonto ${pp(T.li?T.i/T.li:null)}</div></div>
+    <div class="kpi"><label>Ürün maliyeti</label><div class="v num">${TL(T.ml)}</div><div class="s">ABS − oliz × %85</div></div>
+    <div class="kpi"><label>Komisyon</label><div class="v num neg">${TL(T.k)}</div><div class="s">Satışa oranı ${pp(T.s?T.k/T.s:null)} · Ödero ve POS</div></div>
+    <div class="kpi"><label>Vade maliyeti</label><div class="v num">${TL(T.v)}</div><div class="s">Senet, 3 aydan sonrası ayda %3,5</div></div>
+  </section>
+  <section class="kpis nm2">
+    <div class="kpi"><label>Net maliyet</label><div class="v num">${TL(T.ml+T.k+T.v)}</div><div class="s">Ürün + komisyon + vade</div></div>
+    <div class="kpi"><label>Net kâr</label><div class="v num ${N<0?"neg":"pos"}">${TL(N)}</div><div class="s">${pp(T.sm?N/T.sm:null)} · mağaza giderleri hariç</div></div>
+  </section>
+  ${T.yok?`<div class="banner"><span>${T.yok} satırda ABS fiyatı yok; bu satırlar kâra girmedi. Fiyat & Komisyon'dan ilgili listeyi yükleyin.</span></div>`:""}
+  ${NM.eksik?`<div class="banner"><span>${NM.eksik} siparişin Ödero bilgisi AX'ten henüz okunmadı; komisyonu paneldeki orana göre tahmin edildi.</span></div>`:""}
+  ${(n=>n?`<div class="banner"><span>${n} senetli siparişin vade tarihleri AX'ten okunmadı; vade maliyeti 0 görünüyor.</span></div>`:"")(new Set(X.filter(x=>x.ps.some(p=>p.m==="K. Senet"&&p.ay==null)).map(x=>x.r.o)).size)}
+  <section class="panel"><div class="panel-h"><h2>Ödeme yöntemine göre</h2><span class="meta">Yöntem adına basınca rapor ona göre süzülür</span></div>
+    <div class="tbl-wrap"><table class="nm-t" style="min-width:900px"><thead><tr><th>Ödeme</th>${H}</tr></thead><tbody>${nmGroup(X).map(g=>`<tr class="nm-g"><td><button type="button" class="nm-s" data-nmm="${esc(g.m)}">${esc(g.m)}</button></td>${cell(g.t)}</tr>`+g.s.map(([k,y])=>`<tr><td class="nm-i">${esc(k)}</td>${cell(y)}</tr>`).join("")).join("")}</tbody><tfoot><tr><td>Toplam</td>${cell(T)}</tr></tfoot></table></div></section>
+  <section class="panel"><div class="panel-h"><h2>Satış satırları</h2><span class="meta">${t0(X.length)} satır${NM.m||NM.t?" · tutarlar yalnız süzülen ödemeye düşen pay":""}</span></div>
+    <div class="tbl-wrap"><table class="nm-t" style="min-width:1080px"><thead><tr>${th("d","Tarih / sipariş","")}<th>Müşteri / ürün</th><th>Mağaza / temsilci</th><th>Ödeme / taksit, vade</th>${th("s","Satış")}<th class="r">Net liste</th>${th("i","İskonto %")}<th class="r">Ürün maliyeti</th><th class="r">Kom. oranı</th>${th("k","Komisyon")}<th class="r">Vade mal.</th><th class="r">Net maliyet</th>${th("n","Net kâr")}${th("y","Net kâr %")}</tr></thead>
+    <tbody>${X.slice(0,NM.lim).map(({r,ps,g})=>{const n=r.ml==null?null:nmNet(g),cok=r.p.length>1;
+      return`<tr ${n!=null&&n<-.005?'style="background:var(--out-bg)"':""}><td class="num">${dTR(r.d)}<br><span class="muted">${esc(r.o)}</span></td><td>${esc(r.c)}<br><span class="muted">${esc(r.u)}${r.q>1.01?" × "+fmt0.format(r.q):""}</span></td><td>${esc(r.mz)}<br><span class="muted">${esc(r.rep)}</span></td>
+      <td>${ps.map(p=>`<div>${p.m==="Banka / kredi kartı"?"Kart · "+esc(p.c):esc(p.m)}${nmTv(p)?" · "+nmTv(p):""}${p.n?` (${p.n} senet)`:""}${p.v?" · 1 gün valör":""}${cok?" · payı "+pp(p.f):""}${p.oy?' <span class="chip warn">oran yok</span>':""}${p.late?' <span class="chip in" title="Açık hesap satış, sonradan tahsil edilmiş">sonradan</span>':""}${p.vir&&p.m!=="Virman"?` <span class="chip xfer" title="İptal edilen siparişin parası aktarılmış">sip. ${esc(p.vir)}</span>`:""}${p.tah?' <span class="chip warn" title="AX Ödero raporundan henüz okunmadı">tahmini</span>':""}</div>`).join("")}</td>
+      <td class="r num">${t0(g.s)}</td><td class="r num">${r.li==null?"—":t0(g.li)}</td><td class="r num">${pp(g.li?g.i/g.li:null)}</td><td class="r num">${r.ml==null?'<span class="chip warn">ABS yok</span>':t0(g.ml)}</td><td class="r num">${ps.map(p=>`<div>${p.r?"%"+fmt.format(p.r):"—"}</div>`).join("")}</td><td class="r num">${g.k?t0(g.k):"—"}</td><td class="r num">${g.v?t0(g.v):"—"}</td><td class="r num">${r.ml==null?"—":t0(g.ml+g.k+g.v)}</td><td class="r num ${n<0?"neg":""}"><b>${n==null?"—":t0(n)}</b></td><td class="r num ${n<0?"neg":""}">${n==null?"—":pp(n/g.s)}</td></tr>`}).join("")}</tbody></table></div>
+    ${X.length>NM.lim?`<button class="btn sm" type="button" id="nmMore">100 satır daha göster (${t0(X.length-NM.lim)} kaldı)</button>`:""}
+  </section>
+  <section class="panel"><div class="panel-h"><h2>Sütunlar ne anlatıyor</h2></div><div class="sp-def">
+    <div><b>Net liste ve iskonto</b>Net liste = liste fiyatı − oliz (Perakende Raporu ile aynı). İskonto = (net liste − satış) ÷ net liste. Eksi değer, net listenin üstünde satıldığını gösterir.</div>
+    <div><b>Ürün maliyeti</b>ABS − oliz × %85. Günlük Rapor ve Aylık Satış Analizi ile aynı.</div>
+    <div><b>Komisyon</b>Ödero'da AX'in kestiği tutar. Diğer kartlarda AX gün sonundaki gerçek taksit × Fiyat & Komisyon'daki POS oranı; tek çekimde 0. Birden çok ödemeli siparişte ürünlere payı kadar dağıtılır.</div>
+    <div><b>Vade maliyeti</b>K. Senette 1+3 peşin fiyat, ilk 3 ay 0. Sonraki her ay için senet tutarının %3,5'i.</div>
+    <div><b>Açık hesap</b>AX'te tahsilatı henüz görünmeyen kısım.</div>
+    <div><b>Virman</b>İptal edilen eski siparişin parası yeni siparişe aktarılmış, ilk ödemenin yöntemi bulunamamış.</div>
+  </div></section>`;
+}
+function bindNetMal(){
+  if(S.view!=="netmal"||!$("#nmQuick"))return;
+  const nmYeni=()=>{NM.lim=100;render()};
+  $("#nmQuick").querySelectorAll("button").forEach(b=>b.onclick=()=>{const t=parse(TODAY),v=b.dataset.v;
+    if(v==="dun")NM.from=NM.to=iso(addDays(t,-1));else if(v==="ay"){NM.from=TODAY.slice(0,8)+"01";NM.to=TODAY}
+    else{NM.from=iso(new Date(t.getFullYear(),t.getMonth()-1,1));NM.to=iso(new Date(t.getFullYear(),t.getMonth(),0))}NM.err=null;render()});
+  $("#nmFrom").onchange=e=>{if(e.target.value){NM.from=e.target.value;if(NM.to<NM.from)NM.to=NM.from;NM.err=null;render()}};
+  $("#nmTo").onchange=e=>{if(e.target.value){NM.to=e.target.value;if(NM.from>NM.to)NM.from=NM.to;NM.err=null;render()}};
+  $("#nmRefresh").onclick=()=>{NM.key=null;NM.err=null;AXLP.key=null;render()};
+  $("#nmXlsx").onclick=nmExcel;
+  document.querySelectorAll("#app [data-nm]").forEach(s=>s.onchange=()=>{NM[s.dataset.nm]=s.value;if(s.dataset.nm==="m")NM.t="";nmYeni()});
+  $("#nmZar").onclick=()=>{NM.zar=!NM.zar;nmYeni()};
+  $("#nmClr").onclick=()=>{Object.assign(NM,{m:"",t:"",z:"",r:"",q:"",zar:false});nmYeni()};
+  const body=()=>{const b=$("#nmBody");if(b){b.innerHTML=nmBody();bindBody()}};
+  const bindBody=()=>{
+    document.querySelectorAll("#nmBody [data-nms]").forEach(b=>b.onclick=()=>{const k=b.dataset.nms;if(NM.so===k)NM.dir=-NM.dir;else{NM.so=k;NM.dir=-1}body()});
+    document.querySelectorAll("#nmBody [data-nmm]").forEach(b=>b.onclick=()=>{NM.m=NM.m===b.dataset.nmm?"":b.dataset.nmm;NM.t="";nmYeni()});
+    const m=$("#nmMore");if(m)m.onclick=()=>{NM.lim+=100;body()}};
+  let tm;$("#nmQ").oninput=e=>{NM.q=e.target.value;clearTimeout(tm);tm=setTimeout(()=>{NM.lim=100;body()},200)};
+  bindBody();
+}
+async function nmExcel(){
+  if(NM.key!==nmKey()||!NM.rows.length){toast("İndirilecek satış yok.");return}
+  try{await loadXLSX()}catch(e){toast(errMsg(e));return}
+  const X=nmSel(),T=nmZ(),r2=v=>v==null?null:Math.round(v*100)/100,p4=v=>v==null||!isFinite(v)?null:Math.round(v*1e4)/1e4;X.forEach(x=>nmAdd(T,x.r,x.ps));
+  if(!X.length){toast("Bu süzgeçle satış yok.");return}
+  const wb=XLSX.utils.book_new(),add=(n,aoa,w)=>{const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=w.map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,ws,n)};
+  const suz=[NM.m,NM.t,NM.z,NM.r,NM.q&&"Arama: "+NM.q,NM.zar&&"Yalnız zararına"].filter(Boolean).join(" · ")||"Yok";
+  const G=nmGroup(X),row=(k,g)=>[k,r2(g.s),r2(g.li),p4(g.li?g.i/g.li:null),r2(g.ml),r2(g.k),p4(g.s?g.k/g.s:null),r2(g.v),r2(g.ml+g.k+g.v),r2(nmNet(g)),p4(g.sm?nmNet(g)/g.sm:null)];
+  const hd=["Satış","Net liste","İskonto %","Ürün maliyeti","Komisyon","Komisyon %","Vade maliyeti","Net maliyet","Net kâr","Net kâr %"];
+  add("Özet",[["Net Maliyet Raporu",""],["Dönem",nmPer()],["Süzgeç",suz],[],["Satış",r2(T.s)],["Ürün maliyeti",r2(T.ml)],["Komisyon",r2(T.k)],["Vade maliyeti",r2(T.v)],["Net maliyet",r2(T.ml+T.k+T.v)],["Net kâr",r2(nmNet(T))],["Net kâr %",p4(T.sm?nmNet(T)/T.sm:null)],[],["ABS fiyatı olmayan satır (kâra girmedi)",T.yok]],[38,24]);
+  add("Ödeme yöntemi",[["Ödeme",...hd],...G.flatMap(g=>[row(g.m,g.t),...g.s.map(([k,y])=>row("   "+k,y))]),row("Toplam",T)],[32,...hd.map(()=>15)]);
+  add("Satışlar",[["Tarih","Sipariş","Müşteri","Ürün","Mağaza","Temsilci","Adet","Ödeme yöntemi","Taksit / vade","Komisyon oranı %",...hd],
+    ...X.map(({r,ps,g})=>{const n=r.ml==null;return[dTR(r.d),r.o,r.c,r.u,r.mz,r.rep,r.q,ps.map(p=>(p.m==="Banka / kredi kartı"?"Kart "+p.c:p.m)+(r.p.length>1?" "+pctTxt(p.f):"")).join(" + "),ps.map(p=>nmTv(p)||"—").join(" + "),p4(g.s?g.k/g.s:null),r2(g.s),r.li==null?null:r2(g.li),p4(g.li?g.i/g.li:null),n?null:r2(g.ml),r2(g.k),p4(g.s?g.k/g.s:null),r2(g.v),n?null:r2(g.ml+g.k+g.v),n?null:r2(nmNet(g)),n?null:p4(nmNet(g)/g.s)]})],[11,10,26,28,18,20,7,26,18,12,...hd.map(()=>13)]);
+  await afraWrite(wb,`Net_Maliyet_${NM.from}_${NM.to}.xlsx`,{title:"Net Maliyet Raporu · "+nmPer(),subtitle:suz==="Yok"?"Tüm satışlar":suz,charts:[
+    {title:"Ödeme yöntemi: satış ve net kâr (TL)",type:"hbar",labels:G.map(g=>g.m),series:[{name:"Satış",values:G.map(g=>g.t.s)},{name:"Net kâr",values:G.map(g=>nmNet(g.t))}]},
+    {title:"Ödeme yöntemi: net kâr %",type:"hbar",pct:true,labels:G.map(g=>g.m),series:[{name:"Net kâr %",values:G.map(g=>g.t.sm?nmNet(g.t)/g.t.sm:null)}]}]});
+}
 /* === SADE MENÜ + YEDEK === */
-const NAV_GROUPS={gunluk:[["gunluk","Günlük Kasa"],["iptal","İptaller"]],grapor:[["grapor","Günlük Rapor"],["prapor","Perakende Raporu"],["satis","Aylık Satış Analizi"],["sepet","Sepet & Çapraz Satış"]],fiyat:[["fiyat","Fiyat & Komisyon"],["kullanici","Kullanıcılar"],["yedek","Yedek"]]};
-const TAB_OF={bodk:"bodk",prim:"prim",sepet:"grapor",islem:"islem",satis:"grapor",prapor:"grapor",kullanici:"fiyat",yedek:"fiyat",geri:"fiyat",websip:"websip",calisan:"calisan",iptal:"gunluk"};
+const NAV_GROUPS={gunluk:[["gunluk","Günlük Kasa"],["iptal","İptaller"]],grapor:[["grapor","Günlük Rapor"],["prapor","Perakende Raporu"],["satis","Aylık Satış Analizi"],["netmal","Net Maliyet Raporu"],["sepet","Sepet & Çapraz Satış"]],fiyat:[["fiyat","Fiyat & Komisyon"],["kullanici","Kullanıcılar"],["yedek","Yedek"]]};
+const TAB_OF={netmal:"grapor",bodk:"bodk",prim:"prim",sepet:"grapor",islem:"islem",satis:"grapor",prapor:"grapor",kullanici:"fiyat",yedek:"fiyat",geri:"fiyat",websip:"websip",calisan:"calisan",iptal:"gunluk"};
 function subNav(){
   const g=NAV_GROUPS[TAB_OF[S.view]||S.view];if(!g||!S.isAdmin)return"";
   return`<div class="seg" style="margin-bottom:12px" id="subNav">${g.map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${S.view===v}">${l}</button>`).join("")}</div>`;
@@ -3361,6 +3556,7 @@ const YEDEK_TABLES=[ /* [tablo, Excel sayfa adı = uygulamadaki sayfa adı, sır
   ["ax_sales_detail","Aylık Satış - AX Detay","period,rn"],
   ["sales_month_status","Aylık Satış - Ay Durumu","period"],
   ["ax_line_prices","Perakende Raporu - AX Fiyat","recid"],
+  ["ax_odeme","Net Maliyet - AX Ödemeler","id"],
   ["shipments","Sevkiyat Kontrolü","id"],
   ["customer_pay_alerts","Sevkiyat - Ödeme Uyarıları","cust_account"],
   ["verify_runs","Kontrol","id"],
@@ -4264,7 +4460,7 @@ function bindView(){
   const rm=$("#rm");if(rm)rm.onchange=()=>{S.rep.month=rm.value;render()};
   const rar=$("#rar");if(rar)rar.onchange=()=>{S.rep.area=rar.value;render()};
   on("#csvBtn",()=>exportCsv(filteredTx(),"afra-hareketler"));
-  bindSatis();bindGunluk();bindFiyat();bindKontrol();bindGRapor();bindSubNav();bindYedek();bindGeri();bindCalisan();bindArcelik();bindIzin();bindSevk();bindBodk();bindWebFiyat();bindAlis();bindWebSip();bindIslem();bindGider();bindIptal();bindPrim();bindSepet();
+  bindSatis();bindGunluk();bindFiyat();bindKontrol();bindGRapor();bindSubNav();bindYedek();bindGeri();bindCalisan();bindArcelik();bindIzin();bindSevk();bindBodk();bindWebFiyat();bindAlis();bindWebSip();bindIslem();bindGider();bindIptal();bindPrim();bindSepet();bindNetMal();
   on("#repCsv",()=>exportCsv(realized().filter(t=>t.date.slice(0,7)===S.rep.month&&(!S.rep.area||t.area_id===S.rep.area)),"afra-rapor-"+S.rep.month));
 }
 
