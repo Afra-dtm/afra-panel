@@ -233,6 +233,7 @@ main{display:flex;flex-direction:column;gap:20px;padding-top:20px}
 table{border-collapse:collapse;width:100%;min-width:760px}
 th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line-2);white-space:nowrap}
 th{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-3);font-weight:600;background:var(--surface-2)}
+.gr-t th{font-size:13px;letter-spacing:.02em;text-transform:none;white-space:normal;color:var(--ink)}.gr-t td,.gr-t th{padding-left:8px;padding-right:8px}
 td.r,th.r{text-align:right}
 tr:last-child td{border-bottom:0}
 tbody tr:hover{background:var(--surface-2)}
@@ -652,7 +653,7 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden)return;auto
    Pencere (form) açıkken, bir alana yazı yazılırken ya da metin seçiliyken beklenir. */
 const RT_VIEWS={daily_entries:["gunluk","grapor","prapor","kontrol","prim"],kasa_close:["gunluk","kontrol"],kasa_staging:["gunluk"],
   manual_txns:["islem","gider"],manual_kasa_start:["islem"],shipments:["sevk"],customer_pay_alerts:["sevk"],txns:["*"],
-  leave_requests:["*"],verify_runs:["kontrol"],arcelik_uploads:["arcelik"],site_orders:["websip"],backdate_rules:["*"]};
+  leave_requests:["*"],verify_runs:["kontrol"],arcelik_uploads:["arcelik"],site_orders:["websip"],backdate_rules:["*"],gider_rapor:["gider","satis"]};
 const AUTO={stale:new Set(),base:false,t:null,busy:false,rt:null,rtOk:false,newVer:false};
 function autoSafe(){
   if($("#modal").innerHTML.trim())return false;
@@ -664,7 +665,7 @@ function autoView(v){
   switch(v){
     case"gunluk":return Promise.all([gkLoad(true),ksLoad(true)]);case"islem":return mtLoad();case"sevk":return svLoad(true);
     case"grapor":case"prapor":return grLoad();case"kontrol":return ktLoad(true);case"arcelik":return arLoad(true);
-    case"websip":return wsLoad(true);case"prim":return prLoad();default:return null;
+    case"websip":return wsLoad(true);case"prim":return prLoad();case"gider":case"satis":return gdrTazele();default:return null;
   }
 }
 function autoQueue(views,base){views.forEach(v=>AUTO.stale.add(v));if(base)AUTO.base=true;clearTimeout(AUTO.t);AUTO.t=setTimeout(autoRun,1500)}
@@ -1034,7 +1035,7 @@ function saExpenses(period,storeNames){
     put(t.area_id,g.tur==="sabit"?g.kalem:"Değişken giderler",t.amount);
   });
   /* Aylık gider raporundaki kasa dışı tutarlar ve gelirler (Giderler › Aylık gider raporu) */
-  const R=grRows(period);
+  const R=gdrRows(period);
   R.forEach(r=>{const area=r.unit==="ortak"?null:r.unit;
     if(r.tur==="gelir")put(area,"Gelir · "+r.kalem,-r.amount);
     else put(area,r.tur==="sabit"?r.kalem:"Değişken giderler",r.amount)});
@@ -1107,7 +1108,7 @@ function vSatis(){
   const aggRow=(r,extra="")=>`<td class="r num">${fmt0.format(r.n)}</td><td class="r num">${fmt0.format(r.adet)}</td><td class="r num">${TL(r.ciro)}</td><td class="r num">${TL(r.net)}</td><td class="r num ${r.marj<0?"neg":"pos"}">${TL(r.marj)}</td><td class="r num">${pctTxt(pct(r.marj,r.net))}</td>${extra}`;
   const aggHead=`<th class="r">İşlem</th><th class="r">Adet</th><th class="r">Ciro</th><th class="r">ABS fiyatı</th><th class="r">Marj (ABS fark)</th><th class="r">Marj %</th>`;
 
-  return head+`
+  return head+(GRP.cerr[p]?`<div class="banner bad"><span>Kasa dışı giderler okunamadı; aşağıdaki net kâr bu giderleri içermiyor. ${esc(GRP.cerr[p])}</span></div>`:"")+`
   <section class="kpis">
     <div class="kpi"><label>Satış cirosu</label><div class="v num">${TL(T.ciro)}</div><div class="s">${fmt0.format(T.n)} işlem · ${fmt0.format(T.adet)} adet${d==null?"":` · ${d>=0?"▲":"▼"} ${pctTxt(Math.abs(d))}`}</div></div>
     <div class="kpi"><label>ABS fiyatı</label><div class="v num">${TL(T.net)}</div><div class="s">Paro: ${TL(T.paro)}</div></div>
@@ -3353,6 +3354,7 @@ const YEDEK_TABLES=[ /* [tablo, Excel sayfa adı = uygulamadaki sayfa adı, sır
   ["manual_txns","Günlük İşlem","id"],
   ["manual_kasa_start","Günlük İşlem - Başlangıç","area_id"],
   ["txns","Giderler","id"],
+  ["gider_rapor","Giderler - Kasa Dışı","id"],
   ["accounts","Giderler - Hesaplar","id"],
   ["account_openings","Giderler - Hesap Açılışları","account_id"],
   ["sales_lines","Aylık Satış Analizi","id"],
@@ -4895,7 +4897,7 @@ function bindAlis(){
    (ilk eşleşen kural kazanır). Kategori "Sabit Gider" / "Değişken Gider" ise (yeni kayıtlar) o geçerlidir;
    eski kayıtlar ("Diğer Gider", "Kira"…) açıklamaya göre ayrılır.
    Hiçbir kurala uymayan gider "Değişken · Diğer" sayılır. */
-const GD_TUR=[["sabit","Sabit giderler"],["degisken","Değişken giderler"]];
+const GD_TUR=[["sabit","Sabit Giderler"],["degisken","Değişken Giderler"]];
 const GD_TURL={sabit:"Sabit gider",degisken:"Değişken gider"};
 const GD_TURKAT={sabit:"Sabit Gider",degisken:"Değişken Gider"},GD_KATTUR={"Sabit Gider":"sabit","Değişken Gider":"degisken"};
 const GD_KURAL=[
@@ -4994,7 +4996,7 @@ function vGider(){
       <div class="kpi"><label>Değişken giderler</label><div class="v num">${TL(sum(byTur.degisken))}</div><div class="s">${fmt0.format(byTur.degisken.length)} kayıt · ikram, poşet, tamir…</div></div>
       <div class="kpi"><label>Bekleyen ödeme</label><div class="v num ${bekl.length?"neg":""}">${TL(sum(bekl))}</div><div class="s">${bekl.length?fmt0.format(bekl.length)+" kayıt · vadesi gelince ödendi işaretleyin":"Bekleyen yok"}${karDisi.length?` · ${TL(sum(karDisi))} mal alımı kâra girmez`:""}</div></div>
     </section></section>
-  <div class="typepick" id="gdTur" style="margin:0 0 14px;grid-template-columns:1fr 1fr 1fr">${GD_TUR.map(([v,l])=>`<button type="button" data-t="${v}" data-v="${v==="sabit"?"transfer":"gider"}" aria-pressed="${!rapor&&tur===v}" style="padding:12px 8px;font-size:15px">${l}<br><span class="num" style="font-weight:500;font-size:13px">${TL(sum(byTur[v]))} · ${fmt0.format(byTur[v].length)} kayıt</span></button>`).join("")}<button type="button" data-t="rapor" data-v="gelir" aria-pressed="${rapor}" style="padding:12px 8px;font-size:15px">Aylık gider raporu<br><span style="font-weight:500;font-size:13px">mağaza özeti · kasa dışı giderler</span></button></div>
+  <div class="typepick" id="gdTur" style="margin:0 0 14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))">${GD_TUR.map(([v,l])=>`<button type="button" data-t="${v}" data-v="${v==="sabit"?"transfer":"gider"}" aria-pressed="${!rapor&&tur===v}" style="padding:14px 10px;font-size:17px;line-height:1.45">${l}<br><span class="num" style="font-weight:600;font-size:15px">${TL(sum(byTur[v]))} · ${fmt0.format(byTur[v].length)} kayıt</span></button>`).join("")}<button type="button" data-t="rapor" data-v="gelir" aria-pressed="${rapor}" style="padding:14px 10px;font-size:17px;line-height:1.45">Aylık Gider Raporu<br><span style="font-weight:600;font-size:15px">Mağaza Özeti ve Kasa Dışı Giderler</span></button></div>
   ${rapor?vGdRapor(m):`
   ${kasa.length?`<section class="panel" style="border-color:var(--warn)"><div class="panel-h"><h2>Gider olmayabilir · ${kasa.length} kayıt</h2><div class="hint">Açıklamasına göre bankaya yatırma veya cariye çıkış gibi görünüyor. Bunlar Günlük İşlem'de “Kasa çıkışı” olarak girilmeliydi; şu an gider toplamına dahil.</div></div>
     <div class="tbl-wrap"><table style="min-width:560px"><thead><tr><th>Tarih</th><th>Birim</th><th>Açıklama</th><th class="r">Tutar</th></tr></thead><tbody>${kasa.map(t=>`<tr><td class="num">${dTR(t.date)}</td><td>${t.area_id?esc(areaName(t.area_id)):"Ortak"}</td><td>${esc(gdText(t))}</td><td class="r num"><b>${TL(t.amount)}</b></td></tr>`).join("")}</tbody></table></div></section>`:""}
@@ -5103,48 +5105,50 @@ function bindGider(){
    Kasadan/Giderler'den gelen tutarlar otomatik; yöneticinin elle girdiği tutarlar (Multinet, elektrik,
    maaş, kira, gelirler…) gider_rapor tablosunda (ym, unit = mağaza id ya da "ortak", tur, kalem). */
 const GR_SABIT=["HHG","Multinet","Personel Yemek","Kırtasiye","Market-Toptan Alış","Personel Maaş","Elektrik","Su","Telefon","İnternet","Mali Müşavir","Bilgi İşlem","Doğalgaz","Nakliye","Koku Hizmeti","Depo","Kira","Damacana Su","Temizlik","Asansör Bakım"];
-const GRP={ym:null,rows:[],busy:false,err:null,cache:{},wait:{}};
+const GRP={ym:null,rows:[],busy:false,err:null,cache:{},wait:{},cerr:{}};
 /* Başka sayfalar (Aylık Satış Analizi) için: ayın kasa dışı satırları; yüklenmemişse yükler, gelince sayfa tazelenir */
-function grRows(ym){if(GRP.cache[ym])return GRP.cache[ym];
-  if(!GRP.wait[ym]){GRP.wait[ym]=1;sb.from("gider_rapor").select("*").eq("ym",ym).then(({data,error})=>{GRP.cache[ym]=error?[]:(data||[]).map(r=>({...r,amount:Number(r.amount)}));delete GRP.wait[ym];render()})}
+function gdrRows(ym){if(GRP.cache[ym])return GRP.cache[ym];
+  if(!GRP.wait[ym]){GRP.wait[ym]=1;sb.from("gider_rapor").select("*").eq("ym",ym).then(({data,error})=>{if(error)GRP.cerr[ym]=error.message||"okunamadı";else delete GRP.cerr[ym];GRP.cache[ym]=error?[]:(data||[]).map(r=>({...r,amount:Number(r.amount)}));delete GRP.wait[ym];render()})}
   return[]}
-const grUp=t=>String(t).toLocaleUpperCase("tr");
-const grUnitName=u=>u==="ortak"?"Ortak":areaName(u).replace(/ Mağaza$/,"");
-async function grLoad(ym,force){if(!force&&GRP.ym===ym)return;GRP.ym=ym;GRP.busy=true;GRP.err=null;
+/* Otomatik yenileme: kasa dışı giderler başka ekrandan değişince */
+async function gdrTazele(){GRP.cache={};if(S.view==="gider"&&GD.tur==="rapor")await gdrLoad(gdMonth(),true);else GRP.ym=null}
+const gdrUp=t=>String(t).toLocaleUpperCase("tr");
+const gdrUnitName=u=>u==="ortak"?"Ortak":areaName(u).replace(/ Mağaza$/,"");
+async function gdrLoad(ym,force){if(!force&&GRP.ym===ym)return;GRP.ym=ym;GRP.busy=true;GRP.err=null;
   try{const{data,error}=await sb.from("gider_rapor").select("*").eq("ym",ym);if(error)throw error;GRP.rows=(data||[]).map(r=>({...r,amount:Number(r.amount)}))}
   catch(e){GRP.rows=[];GRP.err=e.message||String(e)}
-  if(!GRP.err)GRP.cache[ym]=GRP.rows;
+  if(!GRP.err){GRP.cache[ym]=GRP.rows;delete GRP.cerr[ym]}
   GRP.busy=false;if(S.view==="gider"&&GD.tur==="rapor")render()}
-function grElle(u,tur,k){const r=GRP.rows.find(x=>x.unit===u&&x.tur===tur&&x.kalem===k);return r?r.amount:0}
+function gdrElle(u,tur,k){const r=GRP.rows.find(x=>x.unit===u&&x.tur===tur&&x.kalem===k);return r?r.amount:0}
 /* Rapor modeli: her birim için satırlar {tip, kalem, oto, elle, tutar, giris} */
-function grModel(m){
-  const all=gdOf(m),units=[...S.areas.map(a=>a.id),...(all.some(t=>!t.area_id)||GRP.rows.some(r=>r.unit==="ortak")?["ortak"]:[])];
+function gdrModel(m){
+  const all=gdOf(m).filter(t=>t.status==="odendi"&&!EXCLUDED_CATS.includes(t.category)),units=[...S.areas.map(a=>a.id),...(all.some(t=>!t.area_id)||GRP.rows.some(r=>r.unit==="ortak")?["ortak"]:[])];
   return units.map(u=>{
     const L=all.filter(t=>(t.area_id||"ortak")===u),G=L.map(t=>({t,g:gdSinif(t)})),ok=G.filter(x=>!x.g.kasa);
     const deg=ok.filter(x=>x.g.tur==="degisken").reduce((s,x)=>s+x.t.amount,0),sab={};
     ok.filter(x=>x.g.tur==="sabit").forEach(x=>{sab[x.g.kalem]=(sab[x.g.kalem]||0)+x.t.amount});
     const R=GRP.rows.filter(r=>r.unit===u),rows=[];
-    rows.push({tip:"degisken",kalem:"DEĞİŞKEN",oto:deg,elle:grElle(u,"degisken","DEĞİŞKEN")});
+    rows.push({tip:"degisken",kalem:"DEĞİŞKEN",oto:deg,elle:gdrElle(u,"degisken","DEĞİŞKEN")});
     const ks=[...GR_SABIT,...Object.keys(sab).filter(k=>!GR_SABIT.includes(k)),...R.filter(r=>r.tur==="sabit"&&!GR_SABIT.includes(r.kalem)&&!sab[r.kalem]).map(r=>r.kalem)];
-    ks.forEach(k=>rows.push({tip:"sabit",kalem:k,oto:sab[k]||0,elle:grElle(u,"sabit",k)}));
+    ks.forEach(k=>rows.push({tip:"sabit",kalem:k,oto:sab[k]||0,elle:gdrElle(u,"sabit",k)}));
     R.filter(r=>r.tur==="degisken"&&r.kalem!=="DEĞİŞKEN").forEach(r=>rows.push({tip:"degisken",kalem:r.kalem,oto:0,elle:r.amount}));
     R.filter(r=>r.tur==="gelir").forEach(r=>rows.push({tip:"gelir",kalem:r.kalem,oto:0,elle:r.amount}));
     rows.forEach(r=>r.tutar=(r.tip==="gelir"?-1:1)*(r.oto+r.elle));
     const detay=ok.sort((a,b)=>(a.g.tur===b.g.tur?0:a.g.tur==="degisken"?-1:1)||String(a.t.date).localeCompare(String(b.t.date)));
-    return{u,name:grUnitName(u),rows,detay,kasa:G.filter(x=>x.g.kasa),toplam:rows.reduce((s,r)=>s+r.tutar,0),bos:!L.length&&!R.length}})}
+    return{u,name:gdrUnitName(u),rows,detay,kasa:G.filter(x=>x.g.kasa),toplam:rows.reduce((s,r)=>s+r.tutar,0),bos:!L.length&&!R.length}})}
 function vGdRapor(m){
-  if(GRP.ym!==m||GRP.busy){grLoad(m);return`<div class="empty">Aylık gider raporu yükleniyor…</div>`}
-  const W=S.isAdmin,all=grModel(m),M=all.filter(x=>!x.bos||(GD.grOpen||[]).includes(x.u)),E=W?all.filter(x=>!M.includes(x)):[];
+  if(GRP.ym!==m||GRP.busy){gdrLoad(m);return`<div class="empty">Aylık gider raporu yükleniyor…</div>`}
+  const W=S.isAdmin,all=gdrModel(m),M=all.filter(x=>!x.bos||(GD.grOpen||[]).includes(x.u)),E=W?all.filter(x=>!M.includes(x)):[];
   const tipL={sabit:"Sabit",degisken:"Değişken",gelir:"Gelir"};
   return`${GRP.err?`<div class="empty" style="color:var(--out)">Kasa dışı giderler okunamadı: ${esc(GRP.err)}</div>`:""}
-  <section class="panel"><div class="panel-h"><div><h2>Aylık gider raporu · ${ymLabel(m)}</h2><div class="hint"><b>Kasa giderleri</b>: mağazaların Günlük İşlem'de Sabit / Değişken olarak girdiği giderler, açıklamalarına göre otomatik toplanır. <b>Kasa dışı giderler</b>: Multinet, elektrik, maaş, kira gibi kasadan ödenmeyen tutarlar ve gelirler (hurda, kira desteği); yönetici girer, kutudan çıkınca kaydedilir. Toplam = kasa giderleri + kasa dışı giderler; gelirler eksi yazılır. Bu tutarların tamamı <b>Aylık Satış Analizi</b>'nde mağaza kâr / zarar hesabına girer.</div></div>
+  <section class="panel"><div class="panel-h"><div><h2 style="font-size:20px">Aylık Gider Raporu · ${ymLabel(m)}</h2><div class="hint" style="font-size:14px;line-height:1.55"><b>Kasa giderleri</b>: mağazaların Günlük İşlem'de Sabit / Değişken olarak girdiği giderler, açıklamalarına göre otomatik toplanır. <b>Kasa dışı giderler</b>: Multinet, elektrik, maaş, kira gibi kasadan ödenmeyen tutarlar ve gelirler (hurda, kira desteği); yönetici girer, kutudan çıkınca kaydedilir. Toplam = kasa giderleri + kasa dışı giderler; gelirler eksi yazılır. Bu tutarların tamamı <b>Aylık Satış Analizi</b>'nde mağaza kâr / zarar hesabına girer.</div></div>
     <div class="filters">${W?`<button class="btn sm" type="button" id="grHide">${GD.grHide?"Boş satırları göster":"Boş satırları gizle"}</button>`:""}</div></div>
-    ${E.length?`<div class="hint">Kaydı olmayan birimler: ${E.map(x=>`<button class="btn sm" type="button" data-gropen="${x.u}">${esc(x.name)} · kasa dışı gider gir</button>`).join(" ")}</div>`:""}</section>
+    ${E.length?`<div class="hint" style="font-size:14px">Kaydı olmayan birimler: ${E.map(x=>`<button class="btn sm" type="button" data-gropen="${x.u}">${esc(x.name)} · Kasa Dışı Gider Ekle</button>`).join(" ")}</div>`:""}</section>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));gap:14px">
   ${M.map(x=>{const rows=x.rows.filter(r=>!(GD.grHide||!W)||r.oto||r.elle||r.kalem==="DEĞİŞKEN");
-    return`<section class="panel" style="margin:0"><div class="panel-h"><h2>${esc(grUp(x.name))} · ${esc(grUp(ymLabel(m)))} GİDER ÖZET RAPORU</h2></div>
-    <div class="tbl-wrap"><table class="gr-t" style="min-width:0;width:100%"><thead><tr><th>Gider adı</th><th class="r">Kasa giderleri</th><th class="r">Kasa dışı giderler</th><th class="r">Toplam</th></tr></thead><tbody>
-    ${rows.map(r=>`<tr class="${r.oto||r.elle?"":"muted"}"><td style="white-space:normal"><span class="chip ${r.tip==="gelir"?"in":r.tip==="sabit"?"xfer":"out"}" style="font-size:11px">${tipL[r.tip]}</span> ${esc(r.tip==="sabit"&&GR_SABIT.includes(r.kalem)?grUp(r.kalem):r.kalem)}</td>
+    return`<section class="panel" style="margin:0"><div class="panel-h"><h2>${esc(gdrUp(x.name))} · ${esc(gdrUp(ymLabel(m)))} GİDER ÖZET RAPORU</h2></div>
+    <div class="tbl-wrap"><table class="gr-t" style="min-width:0;width:100%"><thead><tr><th>Gider Adı</th><th class="r">Kasa Giderleri</th><th class="r">Kasa Dışı Giderler</th><th class="r">Toplam</th></tr></thead><tbody>
+    ${rows.map(r=>`<tr class="${r.oto||r.elle?"":"muted"}"><td style="white-space:normal"><span class="chip ${r.tip==="gelir"?"in":r.tip==="sabit"?"xfer":"out"}" style="font-size:11px">${tipL[r.tip]}</span> ${esc(r.tip==="sabit"&&GR_SABIT.includes(r.kalem)?gdrUp(r.kalem):r.kalem)}</td>
       <td class="r num">${r.oto?TL(r.oto):"—"}</td>
       <td class="r">${W?`<input class="num gr-in" inputmode="decimal" style="width:100px;text-align:right;padding:6px 8px" data-u="${x.u}" data-t="${r.tip}" data-k="${esc(r.kalem)}" value="${r.elle?fmt.format(r.elle):""}" placeholder="0,00">`:`<span class="num">${r.elle?TL(r.elle):"—"}</span>`}</td>
       <td class="r num"><b class="${r.tip==="gelir"?"neg":""}">${r.tutar?TL(r.tutar):"—"}</b></td></tr>`).join("")}
@@ -5153,11 +5157,11 @@ function vGdRapor(m){
       <input class="gr-nk" placeholder="Açıklama (ör. Asansör bakım, 20 adet hurda)" style="flex:2 1 180px"><input class="gr-na num" inputmode="decimal" placeholder="Tutar" style="width:110px"><button class="btn sm" type="button" data-grnew="${x.u}">Satır ekle</button></div>`:""}
     ${x.kasa.length?`<div class="hint" style="margin-top:8px">${x.kasa.length} kayıt (${TL(x.kasa.reduce((s,y)=>s+y.t.amount,0))}) bankaya yatırma / cariye çıkış gibi göründüğü için rapora alınmadı.</div>`:""}
     </section>`}).join("")}</div>`}
-async function grSet(m,u,tur,k,amt){
+async function gdrSet(m,u,tur,k,amt){
   const ex=GRP.rows.find(r=>r.unit===u&&r.tur===tur&&r.kalem===k);
   try{if(!(amt>0)){if(ex){const{error}=await sb.from("gider_rapor").delete().eq("id",ex.id);if(error)throw error}}
     else{const{error}=await sb.from("gider_rapor").upsert({ym:m,unit:u,tur,kalem:k,amount:amt},{onConflict:"ym,unit,tur,kalem"});if(error)throw error}
-    toast(amt>0?"Kaydedildi.":"Silindi.");await grLoad(m,true)}
+    toast(amt>0?"Kaydedildi.":"Silindi.");await gdrLoad(m,true)}
   catch(e){toast("Kaydedilemedi: "+(e.message||e))}}
 function bindGdRapor(m){
   const h=$("#grHide");if(h)h.onclick=()=>{GD.grHide=!GD.grHide;render()};
@@ -5165,25 +5169,25 @@ function bindGdRapor(m){
   document.querySelectorAll("#app .gr-in").forEach(i=>{const old=i.value;
     i.onkeydown=e=>{if(e.key==="Enter")i.blur()};
     i.onchange=()=>{const v=i.value.trim()?parseAmt(i.value):0;if(isNaN(v)||v<0){toast("Geçerli bir tutar yazın (ör. 19.095,00).");i.value=old;return}
-      grSet(m,i.dataset.u,i.dataset.t,i.dataset.k,v)}});
+      gdrSet(m,i.dataset.u,i.dataset.t,i.dataset.k,v)}});
   document.querySelectorAll("#app [data-grnew]").forEach(b=>b.onclick=()=>{const box=b.parentElement,t=box.querySelector(".gr-nt").value,k=box.querySelector(".gr-nk").value.trim(),v=parseAmt(box.querySelector(".gr-na").value);
     if(!k)return toast("Açıklama yazın.");if(!(v>0))return toast("Geçerli bir tutar yazın.");
-    const kk=t==="sabit"?(GR_SABIT.find(x=>svKey(x)===svKey(k))||grUp(k)):grUp(k);grSet(m,b.dataset.grnew,t,kk,v)})}
+    const kk=t==="sabit"?(GR_SABIT.find(x=>svKey(x)===svKey(k))||gdrUp(k)):gdrUp(k);gdrSet(m,b.dataset.grnew,t,kk,v)})}
 /* Excel: HASAN'ın şablonu (Kitap1) — mağazalar yan yana; üstte ÖZET, altta DETAY; toplamlar formül */
-function grSheet(m){
-  const M=grModel(m).filter(x=>!x.bos),ay=grUp(ymLabel(m)),d0=new Date(+m.slice(0,4),+m.slice(5,7)-1,1);
+function gdrSheet(m){
+  const M=gdrModel(m).filter(x=>!x.bos),ay=gdrUp(ymLabel(m)),d0=new Date(+m.slice(0,4),+m.slice(5,7)-1,1);
   const tipX={sabit:"SABİT GİDERLER",degisken:"DEĞİŞKEN GİDERLER",gelir:"GELİR"};
   const oz=M.map(x=>x.rows.filter(r=>r.tutar||r.kalem==="DEĞİŞKEN"));
   const H=Math.max(1,...oz.map(r=>r.length)),D0=H+6,aoa=[],cells=[],merges=[];
   const set=(r,c,v)=>{(aoa[r]=aoa[r]||[])[c]=v};
   M.forEach((x,i)=>{const c=i*5,cl=XLSX.utils.encode_col(c+3);
-    set(0,c,`${grUp(x.name)} ${ay} GİDER ÖZET RAPORU`);merges.push({s:{r:0,c},e:{r:0,c:c+3}});
+    set(0,c,`${gdrUp(x.name)} ${ay} GİDER ÖZET RAPORU`);merges.push({s:{r:0,c},e:{r:0,c:c+3}});
     ["Gider Adı","Tarih","Açıklama","Tutar"].forEach((h,k)=>set(1,c+k,h));
-    oz[i].forEach((r,k)=>{set(2+k,c,tipX[r.tip]);set(2+k,c+1,d0);set(2+k,c+2,r.kalem==="DEĞİŞKEN"?"DEĞİŞKEN":grUp(r.kalem));set(2+k,c+3,r.tutar)});
+    oz[i].forEach((r,k)=>{set(2+k,c,tipX[r.tip]);set(2+k,c+1,d0);set(2+k,c+2,r.kalem==="DEĞİŞKEN"?"DEĞİŞKEN":gdrUp(r.kalem));set(2+k,c+3,r.tutar)});
     cells.push([2+oz[i].length,c+3,`SUM(${cl}3:${cl}${2+oz[i].length})`,oz[i].reduce((s,r)=>s+r.tutar,0)]);
-    set(D0,c,`${grUp(x.name)} ${ay} GİDER DETAY RAPORU`);merges.push({s:{r:D0,c},e:{r:D0,c:c+3}});
+    set(D0,c,`${gdrUp(x.name)} ${ay} GİDER DETAY RAPORU`);merges.push({s:{r:D0,c},e:{r:D0,c:c+3}});
     ["Gider Adı","Tarih","Açıklama","Tutar"].forEach((h,k)=>set(D0+1,c+k,h));
-    x.detay.forEach((y,k)=>{const[yy,mm,dd]=String(y.t.date).split("-").map(Number);set(D0+2+k,c,y.g.tur==="sabit"?"SABİT GİDER":"DEĞİŞKEN GİDER");set(D0+2+k,c+1,new Date(yy,mm-1,dd));set(D0+2+k,c+2,grUp(gdText(y.t)));set(D0+2+k,c+3,y.t.amount)});
+    x.detay.forEach((y,k)=>{const[yy,mm,dd]=String(y.t.date).split("-").map(Number);set(D0+2+k,c,y.g.tur==="sabit"?"SABİT GİDER":"DEĞİŞKEN GİDER");set(D0+2+k,c+1,new Date(yy,mm-1,dd));set(D0+2+k,c+2,gdrUp(gdText(y.t)));set(D0+2+k,c+3,y.t.amount)});
     cells.push([D0+2+x.detay.length,c+3,x.detay.length?`SUM(${cl}${D0+3}:${cl}${D0+2+x.detay.length})`:"0",x.detay.reduce((s,y)=>s+y.t.amount,0)])});
   const n=aoa.length;for(let r=0;r<n;r++)aoa[r]=aoa[r]||[];
   const ws=XLSX.utils.aoa_to_sheet(aoa,{cellDates:true});
@@ -5211,8 +5215,8 @@ function gdExcelAoa(m){const all=gdOf(m),ay=ymLabel(m).toLocaleUpperCase("tr");
   const kay=[["Tarih","Birim","Gider Kategorisi","Gider Adı","Tedarikçi","Açıklama","Ödeme şekli","Durum","Tutar","Her ay tekrar","Kaynak"],
     ...[...all].sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(t=>{const g=gdSinif(t);return[dTR(t.date),t.area_id?areaName(t.area_id):"Ortak",GD_TURL[g.tur],g.kalem,t.party||"",t.note||"",t.pay?(GD_PAYL[t.pay]||t.pay):"",t.status==="odendi"?"Ödendi":"Bekliyor",t.amount,t.recurring?"Evet":"",t.manual_txn_id?"Günlük İşlem":"Giderler"]})];
   return{oz,dt,kay}}
-async function gdExcel(){await loadXLSX();const m=gdMonth();await grLoad(m);const{kay}=gdExcelAoa(m);
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,grSheet(m),"Gider Raporu");
+async function gdExcel(){await loadXLSX();const m=gdMonth();await gdrLoad(m);const{kay}=gdExcelAoa(m);
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,gdrSheet(m),"Gider Raporu");
   const wk=XLSX.utils.aoa_to_sheet(kay);wk["!cols"]=[12,18,16,20,24,40,14,10,14,12,14].map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,wk,"Kayıtlar");
   afraWrite(wb,`Gider_Raporu_${m}.xlsx`,{title:"Gider raporu · "+ymLabel(m)})}
 /* Tür seçimi (Sabit / Değişken): açıklama yazıldıkça otomatik seçilir; kullanıcı dokunursa onun seçimi kalır */
