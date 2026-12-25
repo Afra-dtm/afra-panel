@@ -5187,6 +5187,10 @@ function bindAlis(){
     const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=[14,36,14,14,12,12,12,12,10,12,10].map(w=>({wch:w}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Alış "+rep.period);afraWrite(wb,`Alis_Fiyatlari_${rep.period}.xlsx`,{title:"Alış Fiyatları · "+rep.period})};
 }
 
+/* Gideri panele giren kişi ve giriş zamanı (yönetici görür) */
+const gdGirenAd=t=>creatorName(t.created_by)||(/ · Günlük İşlem: (.+)$/.exec(t.note||"")||[])[1]||"";
+const gdZaman=z=>{const d=z?new Date(z):null;return d&&!isNaN(d)?d.toLocaleString("tr-TR",{timeZone:"Europe/Istanbul",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):""};
+const gdGiren=(ad,z)=>ad?`<b style="font-weight:600">${esc(ad)}</b>${gdZaman(z)?`<div class="muted" style="font-size:11px;white-space:nowrap">${gdZaman(z)}</div>`:""}`:'<span class="muted">—</span>';
 /* === GİDER TÜRÜ: SABİT / DEĞİŞKEN ===
    HASAN'ın aylık gider Excel'indeki ayrım. Tür, açıklamadaki kelimelerden otomatik bulunur
    (ilk eşleşen kural kazanır). Kategori "Sabit Gider" / "Değişken Gider" ise (yeni kayıtlar) o geçerlidir;
@@ -5314,15 +5318,16 @@ function vGider(){
       <select id="gdArea"><option value="">Tüm birimler</option><option value="ortak" ${GD.area==="ortak"?"selected":""}>Ortak (bölünür)</option>${S.areas.map(a=>`<option value="${a.id}" ${GD.area===a.id?"selected":""}>${esc(a.name)}</option>`).join("")}</select>
       <select id="gdSt"><option value="">Ödenen + bekleyen</option><option value="odendi" ${GD.st==="odendi"?"selected":""}>Sadece ödenen</option><option value="planli" ${GD.st==="planli"?"selected":""}>Sadece bekleyen</option></select>
     </div>
-    ${L.length?`<div class="tbl-wrap"><table style="min-width:960px"><thead><tr><th>Tarih</th><th>Birim</th><th>Gider adı</th><th>Açıklama</th><th>Kaynak</th><th>Ödeme</th><th>Durum</th><th class="r">Tutar</th>${W?"<th></th>":""}</tr></thead><tbody>
+    ${L.length?`<div class="tbl-wrap"><table style="min-width:960px"><thead><tr><th>Tarih</th><th>Birim</th><th>Gider adı</th><th>Açıklama</th><th>Kaynak</th>${S.isAdmin?"<th>Giren</th>":""}<th>Ödeme</th><th>Durum</th><th class="r">Tutar</th>${W?"<th></th>":""}</tr></thead><tbody>
     ${L.map(t=>{const g=gdSinif(t);return`<tr><td class="num" style="white-space:nowrap">${dTR(t.date)}</td><td>${t.area_id?esc(areaName(t.area_id)):'<span class="muted">Ortak</span>'}</td>
       <td><b>${esc(g.kalem)}</b>${g.oto?"":` <span class="chip adm" title="Kategori, açıklamaya göre önerilenden farklı seçildi">değiştirildi</span>`}${g.kasa?' <span class="chip warn" title="Bankaya yatırma / cariye çıkış gibi görünüyor">gider değil?</span>':""}</td>
       <td style="white-space:normal;max-width:280px;font-size:13px">${esc(gdText(t)||"—")}</td>
       <td style="font-size:12px">${t.manual_txn_id?'<span class="chip xfer" title="Günlük İşlem ekranında girildi; düzeltme ve silme oradan yapılır">Günlük İşlem</span>':'<span class="muted">Giderler</span>'}${t.recurring?' <span class="chip in" title="Her ay tekrar eder">her ay</span>':""}</td>
+      ${S.isAdmin?`<td style="font-size:13px">${gdGiren(gdGirenAd(t),t.created_at)}</td>`:""}
       <td style="font-size:12px">${t.pay?esc(GD_PAYL[t.pay]||t.pay):"—"}</td>
       <td>${t.status==="odendi"?'<span class="chip in">Ödendi</span>':`<span class="chip warn">Bekliyor</span>`}</td><td class="r num"><b>${TL(t.amount)}</b></td>
       ${W?`<td style="white-space:nowrap">${t.manual_txn_id?'<span class="muted" style="font-size:12px">Günlük İşlem\'den</span>':`${t.status!=="odendi"?`<button class="btn sm" type="button" data-gdpaid="${t.id}">Ödendi</button> `:""}<button class="btn sm" type="button" data-gdedit="${t.id}">Düzenle</button>`}</td>`:""}</tr>`}).join("")}
-    </tbody><tfoot><tr><td colspan="7">Toplam</td><td class="r num">${TL(sum(L))}</td>${W?"<td></td>":""}</tr></tfoot></table></div>`:`<div class="empty">${T.length?"Bu süzgeçle eşleşen gider yok.":`${ymLabel(m)} için ${tur==="sabit"?"sabit":"değişken"} gider kaydı yok.${W?' Sağ üstteki "Gider ekle" ile başlayın.':""}`}</div>`}
+    </tbody><tfoot><tr><td colspan="${S.isAdmin?8:7}">Toplam</td><td class="r num">${TL(sum(L))}</td>${W?"<td></td>":""}</tr></tfoot></table></div>`:`<div class="empty">${T.length?"Bu süzgeçle eşleşen gider yok.":`${ymLabel(m)} için ${tur==="sabit"?"sabit":"değişken"} gider kaydı yok.${W?' Sağ üstteki "Gider ekle" ile başlayın.':""}`}</div>`}
   </section>`}</div>`;
 }
 function openGider(t){
@@ -5434,10 +5439,10 @@ function gdAraBul(q){
   const uy=t=>{const w=svKey(t).split(" ");return K.every(k=>w.some(x=>x.startsWith(k)))},out=[];
   S.txns.forEach(t=>{if(t.type!=="gider")return;const g=gdSinif(t),b=t.area_id?areaName(t.area_id):"Ortak",ym=t.date.slice(0,7);
     if(uy([g.kalem,gdText(t),b,ymLabel(ym),g.tur==="sabit"?"sabit":"değişken",Math.round(t.amount)].join(" ")))
-      out.push({ym,tarih:dTR(t.date),s:t.date,birim:b,u:t.area_id||"ortak",tip:g.tur,kalem:g.kalem,acik:gdText(t)||"—",kay:"Kasa",tutar:t.amount,dis:g.kasa||t.status!=="odendi"||EXCLUDED_CATS.includes(t.category)})});
+      out.push({ym,tarih:dTR(t.date),s:t.date,birim:b,u:t.area_id||"ortak",tip:g.tur,kalem:g.kalem,acik:gdText(t)||"—",kay:t.manual_txn_id?"Günlük İşlem":"Giderler",giren:gdGirenAd(t),zaman:t.created_at,tutar:t.amount,dis:g.kasa||t.status!=="odendi"||EXCLUDED_CATS.includes(t.category)})});
   (GRP.all||[]).forEach(r=>{const b=r.unit==="ortak"?"Ortak":areaName(r.unit);
     if(uy([r.kalem,b,ymLabel(r.ym),r.tur==="gelir"?"gelir":r.tur==="sabit"?"sabit":"değişken","kasa dışı",Math.round(r.amount)].join(" ")))
-      out.push({ym:r.ym,tarih:ymLabel(r.ym),s:r.ym+"-99",birim:b,u:r.unit,tip:r.tur,kalem:r.kalem,acik:"Aylık toplam",kay:"Kasa dışı",tutar:r.tur==="gelir"?-r.amount:r.amount,dis:false})});
+      out.push({ym:r.ym,tarih:ymLabel(r.ym),s:r.ym+"-99",birim:b,u:r.unit,tip:r.tur,kalem:r.kalem,acik:"Aylık toplam",kay:"Kasa dışı",giren:r.updated_by_name||"",zaman:r.updated_at,tutar:r.tur==="gelir"?-r.amount:r.amount,dis:false})});
   return out.sort((a,b)=>b.s.localeCompare(a.s)||a.birim.localeCompare(b.birim,"tr"))}
 function gdAraHtml(){
   if(!GRP.all){gdAraYukle();return'<div class="empty">Aranıyor…</div>'}
@@ -5448,9 +5453,9 @@ function gdAraHtml(){
   return err+`<section class="panel"><div class="panel-h"><div><h2 style="font-size:20px">“${esc(GD.ara)}” · ${fmt0.format(L.length)} kayıt · ${TL(top(say))}</h2><div class="hint" style="font-size:14px">Bütün aylar, kasa ve kasa dışı giderler birlikte. Gelirler eksi yazılır.</div></div></div>
     <div class="tbl-wrap"><table class="gr-t" style="min-width:0;width:100%"><thead><tr><th>Ay</th>${birim.map(b=>`<th class="r">${esc(b.replace(/ Mağaza$/,""))}</th>`).join("")}<th class="r">Toplam</th></tr></thead><tbody>
     ${aylar.map(a=>{const A=say.filter(x=>x.ym===a);return`<tr><td>${ymLabel(a)}</td>${birim.map(b=>{const B=A.filter(x=>x.birim===b);return`<td class="r num">${B.length?TL(top(B)):"—"}</td>`}).join("")}<td class="r num"><b>${TL(top(A))}</b></td></tr>`}).join("")}</tbody></table></div></section>
-  <section class="panel" style="margin-top:20px"><div class="panel-h"><h2>Kayıtlar</h2></div><div class="tbl-wrap"><table class="gr-t" style="min-width:680px"><thead><tr><th>Tarih</th><th>Birim</th><th>Gider Adı</th><th>Açıklama</th><th>Kaynak</th><th class="r">Tutar</th></tr></thead><tbody>
-    ${L.map(x=>`<tr><td class="num" style="white-space:nowrap">${x.tarih}</td><td>${esc(x.birim.replace(/ Mağaza$/,""))}</td><td><span class="chip ${x.tip==="gelir"?"in":x.tip==="sabit"?"xfer":"out"}" style="font-size:11px">${tipL[x.tip]}</span> <b>${esc(x.kalem)}</b></td><td style="white-space:normal;max-width:320px">${esc(x.acik)}</td><td>${x.kay}${x.dis?' <span class="chip warn">toplama girmez</span>':""}</td><td class="r num"><b>${TL(x.tutar)}</b></td></tr>`).join("")}
-    </tbody><tfoot><tr><td colspan="5">Toplam</td><td class="r num">${TL(top(say))}</td></tr></tfoot></table></div></section>`}
+  <section class="panel" style="margin-top:20px"><div class="panel-h"><h2>Kayıtlar</h2></div><div class="tbl-wrap"><table class="gr-t" style="min-width:680px"><thead><tr><th>Tarih</th><th>Birim</th><th>Gider Adı</th><th>Açıklama</th><th>Kaynak</th>${S.isAdmin?"<th>Giren</th>":""}<th class="r">Tutar</th></tr></thead><tbody>
+    ${L.map(x=>`<tr><td class="num" style="white-space:nowrap">${x.tarih}</td><td>${esc(x.birim.replace(/ Mağaza$/,""))}</td><td><span class="chip ${x.tip==="gelir"?"in":x.tip==="sabit"?"xfer":"out"}" style="font-size:11px">${tipL[x.tip]}</span> <b>${esc(x.kalem)}</b></td><td style="white-space:normal;max-width:320px">${esc(x.acik)}</td><td>${x.kay}${x.dis?' <span class="chip warn">toplama girmez</span>':""}</td>${S.isAdmin?`<td style="font-size:13px">${gdGiren(x.giren,x.zaman)}</td>`:""}<td class="r num"><b>${TL(x.tutar)}</b></td></tr>`).join("")}
+    </tbody><tfoot><tr><td colspan="${S.isAdmin?6:5}">Toplam</td><td class="r num">${TL(top(say))}</td></tr></tfoot></table></div></section>`}
 function gdAraCiz(){const b=$("#gdAraS"),ic=$("#gdIc"),x=$("#gdAraX");if(!b||!ic)return;
   b.hidden=!GD.ara;ic.hidden=!!GD.ara;x.hidden=!GD.ara;b.innerHTML=GD.ara?gdAraHtml():""}
 function gdAraBagla(){const i=$("#gdAra"),f=$("#gdAraF");if(!i)return;let z;
@@ -5550,12 +5555,12 @@ function gdExcelAoa(m){const all=gdOf(m),ay=ymLabel(m).toLocaleUpperCase("tr");
     [...U].sort((a,b)=>(a.g.tur===b.g.tur?0:a.g.tur==="degisken"?-1:1)||gdText(a.t).localeCompare(gdText(b.t),"tr")||String(a.t.date).localeCompare(String(b.t.date)))
       .forEach(x=>dt.push([x.g.tur==="sabit"?"SABİT GİDER":"DEĞİŞKEN GİDER",dTR(x.t.date),gdText(x.t),x.g.kalem,x.t.amount]));
     dt.push(["","","TOPLAM","",U.reduce((s,x)=>s+x.t.amount,0)],[])});
-  const kay=[["Tarih","Birim","Gider Kategorisi","Gider Adı","Tedarikçi","Açıklama","Ödeme şekli","Durum","Tutar","Her ay tekrar","Kaynak"],
-    ...[...all].sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(t=>{const g=gdSinif(t);return[dTR(t.date),t.area_id?areaName(t.area_id):"Ortak",GD_TURL[g.tur],g.kalem,t.party||"",t.note||"",t.pay?(GD_PAYL[t.pay]||t.pay):"",t.status==="odendi"?"Ödendi":"Bekliyor",t.amount,t.recurring?"Evet":"",t.manual_txn_id?"Günlük İşlem":"Giderler"]})];
+  const kay=[["Tarih","Birim","Gider Kategorisi","Gider Adı","Tedarikçi","Açıklama","Ödeme şekli","Durum","Tutar","Her ay tekrar","Kaynak",...(S.isAdmin?["Giren","Giriş zamanı"]:[])],
+    ...[...all].sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(t=>{const g=gdSinif(t);return[dTR(t.date),t.area_id?areaName(t.area_id):"Ortak",GD_TURL[g.tur],g.kalem,t.party||"",t.note||"",t.pay?(GD_PAYL[t.pay]||t.pay):"",t.status==="odendi"?"Ödendi":"Bekliyor",t.amount,t.recurring?"Evet":"",t.manual_txn_id?"Günlük İşlem":"Giderler",...(S.isAdmin?[gdGirenAd(t),gdZaman(t.created_at)]:[])]})];
   return{oz,dt,kay}}
 async function gdExcel(){await loadXLSX();const m=gdMonth();await gdrLoad(m);const{kay}=gdExcelAoa(m);
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,gdrSheet(m),"Gider Raporu");
-  const wk=XLSX.utils.aoa_to_sheet(kay);wk["!cols"]=[12,18,16,20,24,40,14,10,14,12,14].map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,wk,"Kayıtlar");
+  const wk=XLSX.utils.aoa_to_sheet(kay);wk["!cols"]=[12,18,16,20,24,40,14,10,14,12,14,20,18].map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,wk,"Kayıtlar");
   afraWrite(wb,`Gider_Raporu_${m}.xlsx`,{title:"Gider raporu · "+ymLabel(m)})}
 /* Tür seçimi (Sabit / Değişken): açıklama yazıldıkça otomatik seçilir; kullanıcı dokunursa onun seçimi kalır */
 function gdTurBind(pickSel,hintSel,getRow,watch,cur,locked,onSet){
