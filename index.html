@@ -4388,14 +4388,14 @@ function ktIndirim(){
 function ktLog(){
   const L=KT.d.logs||[];const who=id=>{const p=S.profiles.find(x=>x.id===id);return p?(p.full_name||p.username):"—"};
   const chip=a=>a==="SİLİNDİ"?'<span class="chip late">Silindi</span>':a==="DEĞİŞTİ"?'<span class="chip warn">Değişti</span>':a==="EKLENDİ"?'<span class="chip in">Eklendi</span>':`<span class="chip xfer">${esc(a)}</span>`;
-  const isI=l=>l.src==="islem";
-  const src=l=>isI(l)?'<span class="chip xfer">Günlük İşlem</span>':'<span class="chip">Günlük Kasa</span>';
+  const isI=l=>l.src&&l.src!=="kasa";
+  const src=l=>isI(l)?`<span class="chip xfer">${l.src==="gider"?"Giderler":l.src==="kasadisi"?"Kasa dışı gider":"Günlük İşlem"}</span>`:'<span class="chip">Günlük Kasa</span>';
   const whoL=l=>{const w=who(l.by_user);if(w!=="—")return w;const r=l.new_row||l.old_row||{};return isI(l)?(l.action==="EKLENDİ"?r.created_by_name:r.updated_by_name)||"Sistem":"—"};
   const desc=l=>{const o=l.old_row||{},n=l.new_row||{};const r=l.new_row||l.old_row||{};
     if(isI(l)){
-      const base=`${esc(r.kind||"")} · ${esc(r.customer||r.product||r.note||"")} · ${TL(+r.amount)} · ${esc(r.pay||"")}`;
+      const base=`${esc(r.kind||(r.tur==="gelir"?"GELİR":"GİDER"))} · ${esc(r.customer||r.product||r.kalem||r.party||r.note||"")} · ${TL(+r.amount)}${r.pay?" · "+esc(GD_PAYL[r.pay]||r.pay):""}`;
       if(l.action!=="DEĞİŞTİ")return base;
-      const ch=[];[["kind","Tür",v=>v||"—"],["amount","Tutar",v=>TL(+v)],["pay","Ödeme",v=>v||"—"],["date","Tarih",v=>v],["customer","Müşteri",v=>v||"—"],["product","Ürün",v=>v||"—"],["qty","Adet",v=>v??"—"],["note","Not",v=>v||"—"],["category","Gider kategorisi",v=>v||"—"],["card","Kart",v=>v||"—"],["installments","Taksit",v=>v||"—"]].forEach(([k,lb,f])=>{if(String(o[k]??"")!==String(n[k]??""))ch.push(`${lb}: ${esc(f(o[k]))} → <b>${esc(f(n[k]))}</b>`)});
+      const ch=[];[["kind","Tür",v=>v||"—"],["area_id","Mağaza",v=>v?areaName(v):"Ortak"],["party","Tedarikçi",v=>v||"—"],["amount","Tutar",v=>TL(+v)],["pay","Ödeme",v=>GD_PAYL[v]||v||"—"],["date","Tarih",v=>v],["customer","Müşteri",v=>v||"—"],["product","Ürün",v=>v||"—"],["qty","Adet",v=>v??"—"],["note","Not",v=>v||"—"],["category","Gider kategorisi",v=>v||"—"],["card","Kart",v=>v||"—"],["installments","Taksit",v=>v||"—"]].forEach(([k,lb,f])=>{if(String(o[k]??"")!==String(n[k]??""))ch.push(`${lb}: ${esc(f(o[k]))} → <b>${esc(f(n[k]))}</b>`)});
       return base+(ch.length?"<br>"+ch.join(" · "):"");
     }
     if(!l.entry_id)return l.action==="GÜN KAPATILDI"?`Sayım ${TL(+n.counted)} · fark ${TL(+n.diff)}${n.note?" · "+esc(n.note):""}`:l.action==="GÜN YENİDEN AÇILDI"?`Önceki sayım ${TL(+o.counted)}`:esc(n.approve_note||"");
@@ -5252,7 +5252,7 @@ const GD_PAY=[["N","Nakit"],["EFT","Havale / EFT"],["KK","Kredi Kartı"],["CS","
 const GD_PAYL=Object.fromEntries(GD_PAY);
 const GD={month:null,area:"",cat:"",st:"",q:"",tur:"sabit"};
 /* F5'ten sonra aynı ay ve sekme açılsın (yalnız bu tarayıcı sekmesi için) */
-try{const g=JSON.parse(sessionStorage.getItem("afra.gider")||"null");if(g){if(/^\d{4}-\d{2}$/.test(g.m))GD.month=g.m;if(["sabit","degisken","rapor"].includes(g.t))GD.tur=g.t}}catch(e){}
+try{const g=JSON.parse(sessionStorage.getItem("afra.gider")||"null");if(g){if(/^\d{4}-\d{2}$/.test(g.m))GD.month=g.m;if(["sabit","degisken","rapor","hareket"].includes(g.t))GD.tur=g.t}}catch(e){}
 const gdHatirla=()=>{try{sessionStorage.setItem("afra.gider",JSON.stringify({m:gdMonth(),t:GD.tur}))}catch(e){}};
 const gdMonth=()=>GD.month||(GD.month=TODAY.slice(0,7));
 const gdAll=()=>(S.txns||[]).filter(t=>t.type==="gider");
@@ -5278,7 +5278,7 @@ function gdOzet(L){const cols=[...S.areas.map(a=>a.id).filter(id=>L.some(t=>t.ar
   return{cols,rows,colTot:c=>L.filter(t=>(t.area_id||"ortak")===c).reduce((s,t)=>s+t.amount,0)}}
 function vGider(){
   gdHatirla();
-  const m=gdMonth(),all=gdOf(m),rapor=GD.tur==="rapor",tur=GD.tur==="degisken"?"degisken":"sabit",L=gdRows(tur);
+  const m=gdMonth(),all=gdOf(m),rapor=GD.tur==="rapor",hrk=GD.tur==="hareket",tur=GD.tur==="degisken"?"degisken":"sabit",L=gdRows(tur);
   const odendi=all.filter(t=>t.status==="odendi"),bekl=all.filter(t=>t.status!=="odendi");
   const sum=A=>A.reduce((s,t)=>s+t.amount,0);
   const karDisi=odendi.filter(t=>EXCLUDED_CATS.includes(t.category));
@@ -5307,8 +5307,8 @@ function vGider(){
     <button class="btn primary" type="submit">Ara</button><button class="btn" type="button" id="gdAraX" ${GD.ara?"":"hidden"}>Temizle</button></form></section>
   <div id="gdAraS" ${GD.ara?"":"hidden"}>${GD.ara?gdAraHtml():""}</div>
   <div id="gdIc" ${GD.ara?"hidden":""}>
-  <div class="typepick" id="gdTur" style="margin:0 0 14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))">${GD_TUR.map(([v,l])=>`<button type="button" data-t="${v}" data-v="${v==="sabit"?"transfer":"gider"}" aria-pressed="${!rapor&&tur===v}" style="padding:14px 10px;font-size:17px;line-height:1.45">${l}<br><span class="num" style="font-weight:600;font-size:15px">${TL(sum(byTur[v]))} · ${fmt0.format(byTur[v].length)} kayıt</span></button>`).join("")}<button type="button" data-t="rapor" data-v="gelir" aria-pressed="${rapor}" style="padding:14px 10px;font-size:17px;line-height:1.45">Aylık Gider Raporu<br><span style="font-weight:600;font-size:15px">Mağaza Özeti ve Kasa Dışı Giderler</span></button></div>
-  ${rapor?vGdRapor(m):`
+  <div class="typepick" id="gdTur" style="margin:0 0 14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))">${GD_TUR.map(([v,l])=>`<button type="button" data-t="${v}" data-v="${v==="sabit"?"transfer":"gider"}" aria-pressed="${!rapor&&!hrk&&tur===v}" style="padding:14px 10px;font-size:17px;line-height:1.45">${l}<br><span class="num" style="font-weight:600;font-size:15px">${TL(sum(byTur[v]))} · ${fmt0.format(byTur[v].length)} kayıt</span></button>`).join("")}<button type="button" data-t="rapor" data-v="gelir" aria-pressed="${rapor}" style="padding:14px 10px;font-size:17px;line-height:1.45">Aylık Gider Raporu<br><span style="font-weight:600;font-size:15px">Mağaza Özeti ve Kasa Dışı Giderler</span></button>${S.isAdmin?`<button type="button" data-t="hareket" data-v="transfer" aria-pressed="${hrk}" style="padding:14px 10px;font-size:17px;line-height:1.45">Hareketler<br><span style="font-weight:600;font-size:15px">Kim, Ne Zaman, Ne Yaptı</span></button>`:""}</div>
+  ${hrk?vGdHareket(m):rapor?vGdRapor(m):`
   ${kasa.length?`<section class="panel" style="border-color:var(--warn)"><div class="panel-h"><h2>Gider olmayabilir · ${kasa.length} kayıt</h2><div class="hint">Açıklamasına göre bankaya yatırma veya cariye çıkış gibi görünüyor. Bunlar Günlük İşlem'de “Kasa çıkışı” olarak girilmeliydi; şu an gider toplamına dahil.</div></div>
     <div class="tbl-wrap"><table style="min-width:560px"><thead><tr><th>Tarih</th><th>Birim</th><th>Açıklama</th><th class="r">Tutar</th></tr></thead><tbody>${kasa.map(t=>`<tr><td class="num">${dTR(t.date)}</td><td>${t.area_id?esc(areaName(t.area_id)):"Ortak"}</td><td>${esc(gdText(t))}</td><td class="r num"><b>${TL(t.amount)}</b></td></tr>`).join("")}</tbody></table></div></section>`:""}
   ${T.length?`<section class="panel"><div class="panel-h"><h2>${tur==="sabit"?"Sabit":"Değişken"} giderler · mağaza özeti</h2><div class="hint">${ymLabel(m)} · ödenen + bekleyen · gider adı açıklamadan otomatik bulunur</div></div>
@@ -5400,9 +5400,10 @@ function bindGider(){
   const ct=$("#gdCat");if(ct)ct.onchange=()=>{GD.cat=ct.value;render()};
   const st=$("#gdSt");if(st)st.onchange=()=>{GD.st=st.value;render()};
   const q=$("#gdQ");if(q){let tm;q.oninput=()=>{clearTimeout(tm);tm=setTimeout(()=>{GD.q=q.value;render();const n=$("#gdQ");if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)}}
-  document.querySelectorAll("#gdTur button").forEach(b=>b.onclick=()=>{GD.tur=b.dataset.t;render()});
+  document.querySelectorAll("#gdTur button").forEach(b=>b.onclick=()=>{GD.tur=b.dataset.t;if(GD.tur==="hareket")GDH.ym=null;render()});
   if(GD.tur==="rapor")bindGdRapor(gdMonth());
   gdAraBagla();
+  const hk=$("#gdhKim");if(hk)hk.onchange=()=>{GDH.kim=hk.value;render()};const hn=$("#gdhNe");if(hn)hn.onchange=()=>{GDH.ne=hn.value;render()};
   document.querySelectorAll("#app [data-gdkalem]").forEach(tr=>tr.onclick=()=>{GD.q=GD.q===tr.dataset.gdkalem?"":tr.dataset.gdkalem;render()});
   const nw=$("#gdNew");if(nw)nw.onclick=()=>openGider();
   const cp=$("#gdCopy");if(cp)cp.onclick=gdCopyPrev;
@@ -5425,7 +5426,7 @@ function gdrRows(ym){if(GRP.cache[ym])return GRP.cache[ym];
   if(!GRP.wait[ym]){GRP.wait[ym]=1;sb.from("gider_rapor").select("*").eq("ym",ym).then(({data,error})=>{if(error)GRP.cerr[ym]=error.message||"okunamadı";else delete GRP.cerr[ym];GRP.cache[ym]=error?[]:(data||[]).map(r=>({...r,amount:Number(r.amount)}));delete GRP.wait[ym];render()})}
   return[]}
 /* Otomatik yenileme: kasa dışı giderler başka ekrandan değişince */
-async function gdrTazele(){GRP.cache={};GRP.all=null;if(S.view==="gider"&&GD.tur==="rapor")await gdrLoad(gdMonth(),true);else GRP.ym=null}
+async function gdrTazele(){GRP.cache={};GRP.all=null;GDH.ym=null;if(S.view==="gider"&&GD.tur==="rapor")await gdrLoad(gdMonth(),true);else GRP.ym=null}
 const gdrUp=t=>String(t).toLocaleUpperCase("tr");
 const gdrUnitName=u=>u==="ortak"?"Ortak":areaName(u).replace(/ Mağaza$/,"");
 async function gdrLoad(ym,force){if(!force&&GRP.ym===ym)return;GRP.ym=ym;GRP.busy=true;GRP.err=null;
@@ -5504,6 +5505,39 @@ function gdSilKasaDisi(m,key){const[u,tur,...k]=key.split("|"),kalem=k.join("|")
   gdSilOnay(tur==="gelir"?"Gelir satırını sil":"Kasa dışı gideri sil",[["Ay",ymLabel(m)],["Birim",esc(gdrUnitName(u))],["Gider adı",esc(kalem)],["Tutar",TL(r.amount)]],
     "Yalnız kasa dışı tutar silinir; kasa kayıtlarına dokunulmaz. Geri alınamaz.",
     async()=>{const x=await sb.from("gider_rapor").delete().eq("id",r.id).select("id");if(!x.error)await gdrLoad(m,true);return x})}
+/* === GİDER HAREKETLERİ === kim, ne zaman, ne yaptı (daily_log: islem = Günlük İşlem, gider = Giderler formu, kasadisi = kasa dışı giderler) */
+const GDH={ym:null,rows:null,busy:false,err:null,kim:"",ne:""};
+async function gdhLoad(m){if(GDH.busy)return;GDH.busy=true;GDH.err=null;
+  try{const[y,a]=m.split("-").map(Number),son=m+"-"+pad(new Date(y,a,0).getDate());
+    GDH.rows=await gkFetch("daily_log",q=>q.in("src",["islem","gider","kasadisi"]).gte("date",m+"-01").lte("date",son),"id")}
+  catch(e){GDH.rows=[];GDH.err=errMsg(e)}
+  GDH.ym=m;GDH.busy=false;if(S.view==="gider"&&GD.tur==="hareket")render()}
+const GDH_KIND={"GİDER":"Gider","KASA ÇIKIŞ":"Kasa çıkışı","KASA GİRİŞ":"Kasa girişi","SATIŞ":"Satış","İPTAL":"İptal","TAHSİLAT":"Tahsilat"};
+function gdhList(m){
+  const L=(GDH.rows||[]).filter(l=>l.src!=="islem"||(l.old_row||{}).kind==="GİDER"||(l.new_row||{}).kind==="GİDER");
+  const ek=new Set((GDH.rows||[]).filter(l=>l.action==="EKLENDİ").map(l=>l.txn_id)),out=[];
+  L.forEach(l=>{const o=l.old_row||{},n=l.new_row||{},r=l.new_row||l.old_row||{},is=l.src==="islem",kd=l.src==="kasadisi";
+    const kim=creatorName(l.by_user)||(kd?r.updated_by_name:is&&l.action==="EKLENDİ"?r.created_by_name:"")||"Sistem";
+    const birim=x=>kd?gdrUnitName(x.unit):x.area_id?areaName(x.area_id).replace(/ Mağaza$/,""):"Ortak";
+    const ch=[];if(l.action==="DEĞİŞTİ")[["kind","Tür",v=>GDH_KIND[v]||v||"—"],["area_id","Mağaza",v=>v?areaName(v).replace(/ Mağaza$/,""):"Ortak"],["amount","Tutar",v=>TL(+v)],["date","Tarih",v=>v?dTR(v):"—"],["customer","Açıklama",v=>v||"—"],["party","Tedarikçi",v=>v||"—"],["note",is?"Not":"Açıklama",v=>v||"—"],["pay","Ödeme",v=>GD_PAYL[v]||v||"—"],["category","Kategori",v=>v||"—"],["status","Durum",v=>v==="odendi"?"Ödendi":"Bekliyor"]]
+      .forEach(([k,lb,f])=>{if(String(o[k]??"")!==String(n[k]??""))ch.push(`${lb}: ${esc(f(o[k]))} → <b>${esc(f(n[k]))}</b>`)});
+    out.push({at:l.at,kim,ne:l.action,kay:kd?"Kasa dışı":is?"Günlük İşlem":"Giderler",birim:birim(r),gun:kd?ymLabel(m):l.date?dTR(l.date):"",ad:kd?r.kalem:[r.customer,r.party,r.note].filter(Boolean).join(" · ")||"—",tutar:+r.amount*(kd&&r.tur==="gelir"?-1:1),ch,bos:l.action==="DEĞİŞTİ"&&!ch.length})});
+  /* Hareket kaydı tutulmaya başlamadan önce girilenler: giren kişi kaydın kendisinden */
+  gdOf(m).forEach(t=>{if(!ek.has(t.manual_txn_id||t.id))out.push({at:t.created_at,kim:gdGirenAd(t)||"Sistem",ne:"EKLENDİ",kay:t.manual_txn_id?"Günlük İşlem":"Giderler",birim:t.area_id?areaName(t.area_id).replace(/ Mağaza$/,""):"Ortak",gun:dTR(t.date),ad:gdText(t).replace(/^ · /,"")||"—",tutar:t.amount,ch:[]})});
+  gdrRows(m).forEach(r=>{if(!ek.has(r.id))out.push({at:r.updated_at,kim:r.updated_by_name||"Sistem",ne:"EKLENDİ",kay:"Kasa dışı",birim:gdrUnitName(r.unit),gun:ymLabel(m),ad:r.kalem,tutar:r.tur==="gelir"?-r.amount:r.amount,ch:[]})});
+  return out.sort((a,b)=>String(b.at||"").localeCompare(String(a.at||"")))}
+function vGdHareket(m){
+  if(!S.isAdmin)return'<div class="empty">Hareketleri yalnız yöneticiler görebilir.</div>';
+  if(GDH.ym!==m||GDH.rows==null){gdhLoad(m);return'<div class="empty">Hareketler yükleniyor…</div>'}
+  const T=gdhList(m),kim=[...new Set(T.map(x=>x.kim))].sort((a,b)=>a.localeCompare(b,"tr"));if(GDH.kim&&!kim.includes(GDH.kim))GDH.kim="";
+  const L=T.filter(x=>(!GDH.kim||x.kim===GDH.kim)&&(!GDH.ne||x.ne===GDH.ne)),chip={"EKLENDİ":'<span class="chip in">Eklendi</span>',"DEĞİŞTİ":'<span class="chip warn">Değişti</span>',"SİLİNDİ":'<span class="chip late">Silindi</span>'};
+  return`${GDH.err?`<div class="banner bad"><span>Hareketler okunamadı: ${esc(GDH.err)}</span></div>`:""}<section class="panel"><div class="panel-h"><div><h2 style="font-size:20px">Gider Hareketleri · ${ymLabel(m)}</h2><div class="hint" style="font-size:14px">${ymLabel(m)} giderlerinde kim, ne zaman, ne yaptı. Eklenen, değiştirilen ve silinen bütün kayıtlar; en yeni en üstte.</div></div>
+    <div class="filters"><select id="gdhKim" aria-label="Kişi"><option value="">Herkes</option>${kim.map(k=>`<option ${GDH.kim===k?"selected":""}>${esc(k)}</option>`).join("")}</select>
+      <select id="gdhNe" aria-label="İşlem"><option value="">Bütün işlemler</option>${[["EKLENDİ","Eklenenler"],["DEĞİŞTİ","Değişenler"],["SİLİNDİ","Silinenler"]].map(([v,l])=>`<option value="${v}" ${GDH.ne===v?"selected":""}>${l}</option>`).join("")}</select></div></div>
+    <div class="hint" style="margin-bottom:8px">${fmt0.format(L.length)} hareket</div>
+    ${L.length?`<div class="tbl-wrap"><table class="gr-t" style="min-width:820px"><thead><tr><th>Kim</th><th>Ne zaman</th><th>İşlem</th><th>Gider</th><th>Mağaza</th><th>Kaynak</th><th class="r">Tutar</th></tr></thead><tbody>
+    ${L.map(x=>`<tr><td><b>${esc(x.kim)}</b></td><td class="num" style="white-space:nowrap">${gdZaman(x.at)}</td><td>${chip[x.ne]||esc(x.ne)}</td><td style="white-space:normal;max-width:340px">${esc(x.ad)}<div class="muted" style="font-size:12px">${x.gun}${x.ch.length?"<br>"+x.ch.join(" · "):x.bos?" · yeniden kaydedildi, içerik aynı":""}</div></td><td>${esc(x.birim)}</td><td style="font-size:13px">${x.kay}</td><td class="r num"><b>${TL(x.tutar)}</b></td></tr>`).join("")}
+    </tbody></table></div>`:'<div class="empty">Bu seçimle hareket yok.</div>'}</section>`}
 function vGdRapor(m){
   if(GRP.ym!==m||GRP.busy){gdrLoad(m);return`<div class="empty">Aylık gider raporu yükleniyor…</div>`}
   const W=S.isAdmin,all=gdrModel(m),M=all.filter(x=>!x.bos||(GD.grOpen||[]).includes(x.u)),E=W?all.filter(x=>!M.includes(x)):[];
