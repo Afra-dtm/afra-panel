@@ -235,6 +235,9 @@ table{border-collapse:collapse;width:100%;min-width:760px}
 th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line-2);white-space:nowrap}
 th{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-3);font-weight:600;background:var(--surface-2)}
 .gr-t th{font-size:13px;letter-spacing:.02em;text-transform:none;white-space:normal;color:var(--ink)}.gr-t td,.gr-t th{padding-left:8px;padding-right:8px}
+.gr-ac{font:inherit;color:inherit;background:none;border:0;padding:6px 0;cursor:pointer;text-decoration:underline dotted;text-underline-offset:4px}
+.gr-sil{font:inherit;font-size:12px;color:var(--out);background:none;border:0;padding:4px 2px;cursor:pointer;text-decoration:underline}
+.gr-ic td{background:var(--surface-2)}.gr-k{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}.gr-k:last-child{border:0}@media(max-width:700px){.gr-k{position:sticky;left:8px;max-width:calc(100vw - 88px)}}.gr-kt{flex:1 1 150px;white-space:normal}.gr-kt small{display:block;color:var(--ink-3)}
 td.r,th.r{text-align:right}
 tr:last-child td{border-bottom:0}
 tbody tr:hover{background:var(--surface-2)}
@@ -5326,7 +5329,7 @@ function vGider(){
       ${S.isAdmin?`<td style="font-size:13px">${gdGiren(gdGirenAd(t),t.created_at)}</td>`:""}
       <td style="font-size:12px">${t.pay?esc(GD_PAYL[t.pay]||t.pay):"—"}</td>
       <td>${t.status==="odendi"?'<span class="chip in">Ödendi</span>':`<span class="chip warn">Bekliyor</span>`}</td><td class="r num"><b>${TL(t.amount)}</b></td>
-      ${W?`<td style="white-space:nowrap">${t.manual_txn_id?'<span class="muted" style="font-size:12px">Günlük İşlem\'den</span>':`${t.status!=="odendi"?`<button class="btn sm" type="button" data-gdpaid="${t.id}">Ödendi</button> `:""}<button class="btn sm" type="button" data-gdedit="${t.id}">Düzenle</button>`}</td>`:""}</tr>`}).join("")}
+      ${W?`<td style="white-space:nowrap">${t.manual_txn_id?'<span class="muted" style="font-size:12px">Günlük İşlem\'den</span>':`${t.status!=="odendi"?`<button class="btn sm" type="button" data-gdpaid="${t.id}">Ödendi</button> `:""}<button class="btn sm" type="button" data-gdedit="${t.id}">Düzenle</button>`}${S.isAdmin?` <button class="btn sm danger" type="button" data-gdsil="${t.id}">Sil</button>`:""}</td>`:""}</tr>`}).join("")}
     </tbody><tfoot><tr><td colspan="${S.isAdmin?8:7}">Toplam</td><td class="r num">${TL(sum(L))}</td>${W?"<td></td>":""}</tr></tfoot></table></div>`:`<div class="empty">${T.length?"Bu süzgeçle eşleşen gider yok.":`${ymLabel(m)} için ${tur==="sabit"?"sabit":"değişken"} gider kaydı yok.${W?' Sağ üstteki "Gider ekle" ile başlayın.':""}`}</div>`}
   </section>`}</div>`;
 }
@@ -5405,6 +5408,7 @@ function bindGider(){
   const cp=$("#gdCopy");if(cp)cp.onclick=gdCopyPrev;
   document.querySelectorAll("#app [data-gdcat]").forEach(tr=>tr.onclick=()=>{GD.cat=GD.cat===tr.dataset.gdcat?"":tr.dataset.gdcat;render()});
   document.querySelectorAll("#app [data-gdarea]").forEach(tr=>tr.onclick=()=>{GD.area=GD.area===tr.dataset.gdarea?"":tr.dataset.gdarea;render()});
+  document.querySelectorAll("#app [data-gdsil]").forEach(b=>b.onclick=()=>gdSilKayit(b.dataset.gdsil));
   document.querySelectorAll("#app [data-gdedit]").forEach(b=>b.onclick=()=>{const t=gdAll().find(x=>x.id===b.dataset.gdedit);if(t&&!t.manual_txn_id)openGider(t)});
   document.querySelectorAll("#app [data-gdpaid]").forEach(b=>b.onclick=async()=>{b.disabled=true;
     const{error}=await sb.from("txns").update({status:"odendi"}).eq("id",b.dataset.gdpaid);
@@ -5479,6 +5483,27 @@ function gdrModel(m){
     rows.forEach(r=>r.tutar=(r.tip==="gelir"?-1:1)*(r.oto+r.elle));
     const detay=ok.sort((a,b)=>(a.g.tur===b.g.tur?0:a.g.tur==="degisken"?-1:1)||String(a.t.date).localeCompare(String(b.t.date)));
     return{u,name:gdrUnitName(u),rows,detay,kasa:G.filter(x=>x.g.kasa),toplam:rows.reduce((s,r)=>s+r.tutar,0),bos:!L.length&&!R.length}})}
+/* Rapor satırının içindeki kasa kayıtları (tarih, açıklama, giren; yönetici silebilir) */
+function gdrIcerik(x,r){const L=x.detay.filter(y=>r.tip==="degisken"?y.g.tur==="degisken":y.g.tur==="sabit"&&y.g.kalem===r.kalem);
+  return`<tr class="gr-ic"><td colspan="4">${L.map(({t})=>`<div class="gr-k"><span class="num">${dTR(t.date)}</span><span class="gr-kt">${esc(gdText(t).replace(/^ · /,"")||"—")}${S.isAdmin&&gdGirenAd(t)?`<small>${esc(gdGirenAd(t))} · ${gdZaman(t.created_at)}</small>`:""}</span><b class="num">${TL(t.amount)}</b>${S.isAdmin?`<button type="button" class="btn sm danger" data-gdsil="${t.id}">Sil</button>`:""}</div>`).join("")}</td></tr>`}
+/* Silme (yalnız yönetici): önce kayıt gösterilir, onaydan sonra silinir. Günlük İşlem'den gelen gider oradan da silinir. */
+function gdSilOnay(baslik,satirlar,uyari,sil){
+  if(!S.isAdmin)return;
+  sheet(`<h3>${baslik}</h3><div class="tbl-wrap"><table style="min-width:0;width:100%"><tbody>${satirlar.map(([a,b])=>`<tr><td class="muted">${a}</td><td style="white-space:normal"><b>${b}</b></td></tr>`).join("")}</tbody></table></div>
+    <div class="banner bad" style="margin-top:12px"><span>${uyari}</span></div><div class="err" id="gdSilErr" role="alert" hidden></div>
+    <div class="actions"><div class="right"><button type="button" class="btn" data-cancel>Vazgeç</button><button type="submit" class="btn danger armed" id="gdSilOk">Evet, sil</button></div></div>`,"gdSilF");
+  $("#gdSilF").onsubmit=async e=>{e.preventDefault();const b=$("#gdSilOk");if(b.disabled)return;b.disabled=true;b.textContent="Siliniyor…";
+    try{const{data,error}=await sil();if(error)throw error;if(!data||!data.length)throw new Error("Kayıt bulunamadı ya da silme yetkiniz yok.");closeModal();toast("Kayıt silindi")}
+    catch(er){const x=$("#gdSilErr");if(x){x.textContent=errMsg(er);x.hidden=false;b.disabled=false;b.textContent="Evet, sil"}return}
+    MT.key=null;await reloadTxns()}}
+function gdSilKayit(id){const t=S.txns.find(x=>x.id===id&&x.type==="gider");if(!t)return;const gi=t.manual_txn_id;
+  gdSilOnay("Gider kaydını sil",[["Tarih",dTR(t.date)],["Birim",t.area_id?esc(areaName(t.area_id)):"Ortak"],["Açıklama",esc(gdText(t).replace(/^ · /,"")||"—")],["Tutar",TL(t.amount)],["Giren",esc(gdGirenAd(t)||"—")]],
+    gi?`Bu kayıt <b>Günlük İşlem</b>'den de silinir${t.pay==="N"?`; nakit olduğu için o günden sonraki kasa bakiyesi <b>${TL(t.amount)} artar</b>`:""}. Geri alınamaz.`:"Kayıt Giderler'den silinir. Geri alınamaz.",
+    ()=>gi?sb.from("manual_txns").delete().eq("id",gi).select("id"):sb.from("txns").delete().eq("id",id).select("id"))}
+function gdSilKasaDisi(m,key){const[u,tur,...k]=key.split("|"),kalem=k.join("|"),r=GRP.rows.find(x=>x.unit===u&&x.tur===tur&&x.kalem===kalem);if(!r)return;
+  gdSilOnay(tur==="gelir"?"Gelir satırını sil":"Kasa dışı gideri sil",[["Ay",ymLabel(m)],["Birim",esc(gdrUnitName(u))],["Gider adı",esc(kalem)],["Tutar",TL(r.amount)]],
+    "Yalnız kasa dışı tutar silinir; kasa kayıtlarına dokunulmaz. Geri alınamaz.",
+    async()=>{const x=await sb.from("gider_rapor").delete().eq("id",r.id).select("id");if(!x.error)await gdrLoad(m,true);return x})}
 function vGdRapor(m){
   if(GRP.ym!==m||GRP.busy){gdrLoad(m);return`<div class="empty">Aylık gider raporu yükleniyor…</div>`}
   const W=S.isAdmin,all=gdrModel(m),M=all.filter(x=>!x.bos||(GD.grOpen||[]).includes(x.u)),E=W?all.filter(x=>!M.includes(x)):[];
@@ -5491,10 +5516,10 @@ function vGdRapor(m){
   ${M.map(x=>{const rows=x.rows.filter(r=>!(GD.grHide||!W)||r.oto||r.elle||r.kalem==="DEĞİŞKEN");
     return`<section class="panel" style="margin:0"><div class="panel-h"><h2>${esc(gdrUp(x.name))} · ${esc(gdrUp(ymLabel(m)))} GİDER ÖZET RAPORU</h2></div>
     <div class="tbl-wrap"><table class="gr-t" style="min-width:0;width:100%"><thead><tr><th>Gider Adı</th><th class="r">Kasa Giderleri</th><th class="r">Kasa Dışı Giderler</th><th class="r">Toplam</th></tr></thead><tbody>
-    ${rows.map(r=>`<tr class="${r.oto||r.elle?"":"muted"}"><td style="white-space:normal"><span class="chip ${r.tip==="gelir"?"in":r.tip==="sabit"?"xfer":"out"}" style="font-size:11px">${tipL[r.tip]}</span> ${esc(r.tip==="sabit"&&GR_SABIT.includes(r.kalem)?gdrUp(r.kalem):r.kalem)}</td>
-      <td class="r num">${r.oto?TL(r.oto):"—"}</td>
-      <td class="r">${W?`<input class="num gr-in" inputmode="decimal" style="width:100px;text-align:right;padding:6px 8px" data-u="${x.u}" data-t="${r.tip}" data-k="${esc(r.kalem)}" value="${r.elle?fmt.format(r.elle):""}" placeholder="0,00">`:`<span class="num">${r.elle?TL(r.elle):"—"}</span>`}</td>
-      <td class="r num"><b class="${r.tip==="gelir"?"neg":""}">${r.tutar?TL(r.tutar):"—"}</b></td></tr>`).join("")}
+    ${rows.map(r=>{const key=x.u+"|"+r.tip+"|"+r.kalem,ac=r.oto&&GD.ac===key;return`<tr class="${r.oto||r.elle?"":"muted"}"><td style="white-space:normal"><span class="chip ${r.tip==="gelir"?"in":r.tip==="sabit"?"xfer":"out"}" style="font-size:11px">${tipL[r.tip]}</span> ${esc(r.tip==="sabit"&&GR_SABIT.includes(r.kalem)?gdrUp(r.kalem):r.kalem)}</td>
+      <td class="r num">${r.oto?`<button type="button" class="gr-ac" data-gdac="${esc(key)}" aria-expanded="${!!ac}" title="İçindeki kayıtları göster">${TL(r.oto)} ${ac?"▴":"▾"}</button>`:"—"}</td>
+      <td class="r">${W?`<input class="num gr-in" inputmode="decimal" style="width:100px;text-align:right;padding:6px 8px" data-u="${x.u}" data-t="${r.tip}" data-k="${esc(r.kalem)}" value="${r.elle?fmt.format(r.elle):""}" placeholder="0,00">${r.elle?`<br><button type="button" class="gr-sil" data-gdksil="${esc(key)}">Sil</button>`:""}`:`<span class="num">${r.elle?TL(r.elle):"—"}</span>`}</td>
+      <td class="r num"><b class="${r.tip==="gelir"?"neg":""}">${r.tutar?TL(r.tutar):"—"}</b></td></tr>${ac?gdrIcerik(x,r):""}`}).join("")}
     </tbody><tfoot><tr><td colspan="3">Toplam</td><td class="r num">${TL(x.toplam)}</td></tr></tfoot></table></div>
     ${W?`<div class="filters" style="margin-top:10px;align-items:center"><select class="gr-nt" aria-label="Tür"><option value="sabit">Sabit gider</option><option value="degisken">Değişken gider</option><option value="gelir">Gelir</option></select>
       <input class="gr-nk" placeholder="Açıklama (ör. Asansör bakım, 20 adet hurda)" style="flex:2 1 180px"><input class="gr-na num" inputmode="decimal" placeholder="Tutar" style="width:110px"><button class="btn sm" type="button" data-grnew="${x.u}">Satır ekle</button></div>`:""}
@@ -5507,6 +5532,8 @@ async function gdrSet(m,u,tur,k,amt){
     toast(amt>0?"Kaydedildi.":"Silindi.");await gdrLoad(m,true)}
   catch(e){toast("Kaydedilemedi: "+(e.message||e))}}
 function bindGdRapor(m){
+  document.querySelectorAll("#app [data-gdac]").forEach(b=>b.onclick=()=>{GD.ac=GD.ac===b.dataset.gdac?null:b.dataset.gdac;render()});
+  document.querySelectorAll("#app [data-gdksil]").forEach(b=>b.onclick=()=>gdSilKasaDisi(m,b.dataset.gdksil));
   const h=$("#grHide");if(h)h.onclick=()=>{GD.grHide=!GD.grHide;render()};
   document.querySelectorAll("#app [data-gropen]").forEach(b=>b.onclick=()=>{GD.grOpen=[...(GD.grOpen||[]),b.dataset.gropen];render()});
   document.querySelectorAll("#app .gr-in").forEach(i=>{const old=i.value;
