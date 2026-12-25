@@ -654,7 +654,7 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden)return;auto
    Pencere (form) açıkken, bir alana yazı yazılırken ya da metin seçiliyken beklenir. */
 const RT_VIEWS={daily_entries:["gunluk","grapor","prapor","kontrol","prim","netmal"],kasa_close:["gunluk","kontrol"],kasa_staging:["gunluk"],
   manual_txns:["islem","gider"],manual_kasa_start:["islem"],shipments:["sevk"],customer_pay_alerts:["sevk"],txns:["*"],
-  leave_requests:["*"],verify_runs:["kontrol"],arcelik_uploads:["arcelik"],site_orders:["websip"],backdate_rules:["*"],gider_rapor:["gider","satis"]};
+  leave_requests:["*"],verify_runs:["kontrol"],arcelik_uploads:["arcelik"],site_orders:["websip"],backdate_rules:["*"],gider_rapor:["gider","satis","netmal"]};
 const AUTO={stale:new Set(),base:false,t:null,busy:false,rt:null,rtOk:false,newVer:false};
 function autoSafe(){
   if($("#modal").innerHTML.trim())return false;
@@ -666,7 +666,7 @@ function autoView(v){
   switch(v){
     case"gunluk":return Promise.all([gkLoad(true),ksLoad(true)]);case"islem":return mtLoad();case"sevk":return svLoad(true);
     case"grapor":case"prapor":return grLoad();case"kontrol":return ktLoad(true);case"arcelik":return arLoad(true);
-    case"websip":return wsLoad(true);case"prim":return prLoad();case"netmal":AXO.at=0;return nmLoad();case"gider":case"satis":return gdrTazele();default:return null;
+    case"websip":return wsLoad(true);case"prim":return prLoad();case"netmal":AXO.at=0;GRP.cache={};GRP.cerr={};return nmLoad();case"gider":case"satis":return gdrTazele();default:return null;
   }
 }
 function autoQueue(views,base){views.forEach(v=>AUTO.stale.add(v));if(base)AUTO.base=true;clearTimeout(AUTO.t);AUTO.t=setTimeout(autoRun,1500)}
@@ -3540,6 +3540,7 @@ function nmBody(){
   </section>
   ${!E.neden&&E.G.yok.length?`<div class="banner"><span>${nmAyAd(E.G.yok)} için kasa dışı giderler (kira, maaş, elektrik…) henüz girilmemiş; gider sonrası net kâr olduğundan yüksek görünür. Giderler › Aylık Gider Raporu'ndan girilince düşer.</span></div>`:""}
   ${!E.neden&&E.G.kis.length?`<div class="banner"><span>${nmAyAd(E.G.kis)}: ayın bir kısmı seçili; aylık girilen kasa dışı giderlerin seçilen gün kadarı alındı.</span></div>`:""}
+  ${!E.neden&&E.G.suren?`<div class="banner"><span>${nmAyAd([E.G.suren])} bitmedi; girilen kasa dışı giderlerin ayın tamamı düşüldü.</span></div>`:""}
   ${T.yok?`<div class="banner"><span>${T.yok} satırda ABS fiyatı yok; bu satırlar kâra girmedi (AX'te alış girişi yoksa satırın kasadaki kaydına özel alış fiyatı girilebilir).</span></div>`:""}
   ${NM.from<GK_BAS?`<div class="banner"><span>1 Kasım 2026 öncesinin AX ödeme bilgisi eksik; o günlerin komisyonu ve net kârı kesin değildir.</span></div>`:""}
   ${(a=>a>5?`<div class="banner"><span>${t0(a)} TL satışın tahsilatı AX'te henüz görünmüyor, komisyonu 0 sayıldı. Kart ya da Ödero ile ödenirse komisyon artar, net kâr düşer.</span></div>`:"")(X.reduce((a,x)=>a+x.ps.reduce((q,p)=>p.m==="Açık hesap"?q+x.r.s*p.f:q,0),0))}
@@ -3575,10 +3576,10 @@ function nmGider(){
   for(let ym=NM.from.slice(0,7);ym<=NM.to.slice(0,7);){const[y,m]=ym.split("-").map(Number),n=new Date(y,m,0).getDate(),a=ym+"-01",z=ym+"-"+pad(n),from=NM.from>a?NM.from:a,to=NM.to<z?NM.to:z;
     const tam=from===a&&(to===z||(ym===TODAY.slice(0,7)&&to>=TODAY)),pay=tam?1:(+to.slice(8)-+from.slice(8)+1)/n;
     const R=gdrRows(ym);if(GRP.wait[ym])o.yuk=true;if(GRP.cerr[ym])o.err=GRP.cerr[ym];
-    if(!R.length)o.yok.push(ym);else if(!tam)o.kis.push(ym);
+    if(!R.length)o.yok.push(ym);else if(!tam)o.kis.push(ym);else if(to<z)o.suren=ym;
     const e=saExpenses(ym,NM_DUK,{from,to,pay}),top=e.ortak+NM_DUK.reduce((q,s)=>q+e.res[s].direct,0);
     const dis=R.reduce((q,r)=>q+(r.tur==="gelir"?-1:1)*r.amount*pay,0);
-    o.t+=top;o.dis+=dis;o.kasa+=top-dis;NM_DUK.forEach(s=>o.m[s]+=e.res[s].direct+e.res[s].shared);
+    o.t+=top;o.dis+=dis;o.kasa+=Math.round((top-dis)*100)/100||0;NM_DUK.forEach(s=>o.m[s]+=e.res[s].direct+e.res[s].shared);
     ym=m===12?(y+1)+"-01":y+"-"+pad(m+1)}
   return o}
 /* süzgeç: mağaza seçiliyse o mağazanın gideri; ödeme, temsilci, arama süzgecinde gider dağıtılamaz */
@@ -3606,7 +3607,7 @@ function bindNetMal(){
     else{NM.from=iso(new Date(t.getFullYear(),t.getMonth()-1,1));NM.to=iso(new Date(t.getFullYear(),t.getMonth(),0))}NM.err=null;render()});
   $("#nmFrom").onchange=e=>{if(e.target.value){NM.from=e.target.value;if(NM.to<NM.from)NM.to=NM.from;NM.err=null;render()}};
   $("#nmTo").onchange=e=>{if(e.target.value){NM.to=e.target.value;if(NM.from>NM.to)NM.from=NM.to;NM.err=null;render()}};
-  $("#nmRefresh").onclick=()=>{NM.key=null;NM.err=null;AXLP.key=null;AXO.at=0;render()};
+  $("#nmRefresh").onclick=()=>{NM.key=null;NM.err=null;AXLP.key=null;AXO.at=0;GRP.cache={};GRP.cerr={};render()};
   $("#nmXlsx").onclick=nmExcel;
   document.querySelectorAll("#app [data-nm]").forEach(s=>s.onchange=()=>{NM[s.dataset.nm]=s.value;if(s.dataset.nm==="m")NM.t="";nmYeni()});
   $("#nmZar").onclick=()=>{NM.zar=!NM.zar;nmYeni()};
@@ -3631,7 +3632,7 @@ async function nmExcel(){
   const G=nmGroup(X),row=(k,g)=>[k,r2(g.s),r2(g.li),p4(g.li?g.i/g.li:null),r2(g.ml),r2(g.k),p4(g.s?g.k/g.s:null),r2(g.v),r2(g.ml+g.k+g.v),r2(nmNet(g)),p4(g.sm?nmNet(g)/g.sm:null)];
   const hd=["Satış","Net liste","İskonto %","Ürün maliyeti","Komisyon","Komisyon %","Vade maliyeti","Net maliyet","Net kâr","Net kâr %"];
   add("Özet",[["Net Maliyet Raporu",""],["Dönem",nmPer()],["Süzgeç",suz],[],["Satış",r2(T.s)],["Ürün maliyeti",r2(T.ml)],["Komisyon",r2(T.k)],["Vade maliyeti",r2(T.v)],["Net maliyet",r2(T.ml+T.k+T.v)],["Net kâr (gider öncesi)",r2(nmNet(T))],["Net kâr % (gider öncesi)",p4(T.sm?nmNet(T)/T.sm:null)],
-    ...(E.neden?[["Mağaza giderleri",E.neden]]:[["Mağaza giderleri",r2(E.t)],["Net kâr (gider sonrası)",r2(nmNet(T)-E.t)],["Net kâr % (gider sonrası)",p4(T.sm?(nmNet(T)-E.t)/T.sm:null)],...(E.G.yok.length?[["Kasa dışı gideri girilmemiş ay",nmAyAd(E.G.yok)]]:[])]),[],["ABS fiyatı olmayan satır (kâra girmedi)",T.yok]],[38,24]);
+    ...(E.neden?[["Mağaza giderleri",E.neden]]:[["Mağaza giderleri",r2(E.t)],["Net kâr (gider sonrası)",r2(nmNet(T)-E.t)],["Net kâr % (gider sonrası)",p4(T.sm?(nmNet(T)-E.t)/T.sm:null)],...(E.G.yok.length?[["Kasa dışı gideri girilmemiş ay",nmAyAd(E.G.yok)]]:[]),...(E.G.kis.length?[["Kasa dışı gideri gün payı kadar alınan ay",nmAyAd(E.G.kis)]]:[])]),[],["ABS fiyatı olmayan satır (kâra girmedi)",T.yok]],[38,24]);
   add("Ödeme yöntemi",[["Ödeme",...hd],...G.flatMap(g=>[row(g.m,g.t),...g.s.map(([k,y])=>row("   "+k,y))]),row("Toplam",T)],[32,...hd.map(()=>15)]);
   const P=nmPers(X),prow=(k,mz,q,g)=>[k,mz,r2(q),r2(g.s),g.li?r2(g.li):null,g.li?r2(g.i):null,p4(g.li?g.i/g.li:null),r2(g.ml),r2(g.k),p4(g.s?g.k/g.s:null),r2(g.v),g.sm?r2(nmNet(g)):null,p4(g.sm?nmNet(g)/g.sm:null),r2(g.s-g.sm)];
   add("Personel",[["Personel","Mağaza","Adet","Toplam satış","Net liste","İskonto (TL)","İskonto %","Ürün maliyeti","Komisyon","Komisyon %","Vade maliyeti","Net kâr","Net kâr %","Kâra girmeyen satış (ABS yok)"],...P.map(p=>prow(p.k,[...p.mz].join(", "),p.q,p.g)),prow("Toplam","",P.reduce((a,p)=>a+p.q,0),T)],[26,24,8,16,16,15,12,16,14,13,14,15,12,18]);
