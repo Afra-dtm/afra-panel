@@ -4154,13 +4154,10 @@ async function ktLoad(force){
       const[y,m]=KT.month.split("-").map(Number);const from=KT.month+"-01",to=KT.month+"-"+pad(new Date(y,m,0).getDate());
       d.lines=await kasaSalesLines(from,to,"");
       d.raw=await gkFetch("daily_entries",q=>q.gte("date",from).lte("date",to),"created_at");
-      d.closes=await gkFetch("kasa_close",q=>q.gte("date",from).lte("date",to),"date");
     }else if(KT.sub==="gunluk"){
       const from=iso(addDays(parse(TODAY),-13));
       d.from=from;
       d.entries=await gkFetch("daily_entries",q=>q.gte("date",from).lte("date",TODAY),"created_at");
-      d.closes=await gkFetch("kasa_close",q=>q.gte("date",from),"date");
-      d.logs=await gkFetch("daily_log",q=>q.gte("date",from),"id");
     }else if(KT.sub==="indirim"||KT.sub==="mutabakat"){
       const[y,m]=KT.month.split("-").map(Number);const from=KT.month+"-01",to=KT.month+"-"+pad(new Date(y,m,0).getDate());
       d.entries=(await gkFetch("daily_entries",q=>q.gte("date",from).lte("date",to).eq("kind","SATIŞ"),"created_at")).map(r=>({...r,amount:+r.amount,qty:+r.qty,list_price:r.list_price==null?null:+r.list_price,oliz:r.oliz==null?null:+r.oliz,extra_discount:r.extra_discount==null?null:+r.extra_discount}));
@@ -4178,7 +4175,7 @@ async function ktLoad(force){
       const fromTs=KT.month+"-01T00:00:00+03:00",toTs=nx+"-01T00:00:00+03:00";
       const out=[];let f=0;
       for(;;){let q=sb.from("daily_log").select("*").gte("at",fromTs).lt("at",toTs).order("id",{ascending:false}).range(f,f+999);
-        if(KT.logF==="kapali")q=q.eq("after_close",true);else if(KT.logF==="silinen")q=q.eq("action","SİLİNDİ");else if(KT.logF==="kasa")q=q.like("action","%GÜN%");else if(KT.logF==="degisti")q=q.eq("action","DEĞİŞTİ");else if(KT.logF==="islem")q=q.eq("src","islem");else if(KT.logF==="gkasa")q=q.eq("src","kasa");
+        if(KT.logF==="silinen")q=q.eq("action","SİLİNDİ");else if(KT.logF==="degisti")q=q.eq("action","DEĞİŞTİ");else if(KT.logF==="islem")q=q.eq("src","islem");else if(KT.logF==="gkasa")q=q.eq("src","kasa");
         const{data,error}=await q;if(error)throw error;out.push(...data);if(data.length<1000)break;f+=1000}
       d.logs=out;
     }
@@ -4194,12 +4191,12 @@ function vKontrol(){
         <div class="seg" id="ktSub">${KT_SUBS.map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${KT.sub===v}">${l}</button>`).join("")}</div>
         ${KT.sub==="indirim"||KT.sub==="mutabakat"||KT.sub==="uyari"||KT.sub==="degisiklik"?`<select id="ktMonth" aria-label="Ay">${gkMonthOptions().replace(/selected/g,"").replace(`value="${KT.month}"`,`value="${KT.month}" selected`)}</select>`:""}
         ${KT.sub==="indirim"?`<select id="ktArea" aria-label="Mağaza"><option value="">Tüm mağazalar</option>${S.areas.map(a=>`<option value="${a.id}" ${a.id===KT.area?"selected":""}>${esc(a.name)}</option>`).join("")}</select>`:""}
-        ${KT.sub==="degisiklik"?`<select id="ktLogF" aria-label="Filtre">${[["tumu","Tümü"],["islem","Yalnız Günlük İşlem"],["gkasa","Yalnız Günlük Kasa"],["degisti","Değiştirilen kayıtlar"],["kapali","Kapanıştan sonra yapılanlar"],["silinen","Silinen kayıtlar"],["kasa","Kasa kapanış / onay"]].map(([v,l])=>`<option value="${v}" ${KT.logF===v?"selected":""}>${l}</option>`).join("")}</select>`:""}
+        ${KT.sub==="degisiklik"?`<select id="ktLogF" aria-label="Filtre">${[["tumu","Tümü"],["islem","Yalnız Günlük İşlem"],["gkasa","Yalnız Günlük Kasa"],["degisti","Değiştirilen kayıtlar"],["silinen","Silinen kayıtlar"]].map(([v,l])=>`<option value="${v}" ${KT.logF===v?"selected":""}>${l}</option>`).join("")}</select>`:""}
         <button class="btn sm" id="ktRefresh" type="button">Yenile</button>
       </div></div>
-      <div class="hint">${{dogrulama:"Her aktarımda kaynaktaki (Dynamics / dosya) toplam ile sisteme yazılan toplam karşılaştırılır. Kontrol ajanı her gece Dynamics'i baştan okuyup sonucunu buraya yazar; manuel tablonuzu da buradan karşılaştırabilirsiniz.",uyari:"Seçilen ayın Günlük Kasa kayıtları her açılışta kurallardan geçirilir: zararına satış, açıklamasız indirim, eksik alış fiyatı, eksik taksit, mükerrer kayıt, kayıt girilmemiş günler. Satıra tıklayınca o güne gidersiniz.",gunluk:"Son 14 günün mağaza bazında durumu. Her gün için: kasa kapatıldı mı, sayım farkı var mı, onaylandı mı, liste altı satış ve kapanıştan sonra değişiklik var mı. Hücreye tıklayınca o güne gidersiniz.",
+      <div class="hint">${{dogrulama:"Her aktarımda kaynaktaki (Dynamics / dosya) toplam ile sisteme yazılan toplam karşılaştırılır. Kontrol ajanı her gece Dynamics'i baştan okuyup sonucunu buraya yazar; manuel tablonuzu da buradan karşılaştırabilirsiniz.",uyari:"Seçilen ayın Günlük Kasa kayıtları her açılışta kurallardan geçirilir: zararına satış, açıklamasız indirim, eksik alış fiyatı, eksik taksit, mükerrer kayıt, kayıt girilmemiş günler. Satıra tıklayınca o güne gidersiniz.",gunluk:"Son 14 günün mağaza bazında durumu. Her gün için: kayıt girilmiş mi, kaç kayıt var, iptal ve liste altı satış var mı. Hücreye tıklayınca o güne gidersiniz.",
         indirim:"Günlük Kasa'ya girilen perakende satışların, satış tarihindeki liste fiyatı − oliz (net liste) ile karşılaştırması. Ekstra iskonto oranı = (net liste − satış) ÷ net liste.",
-        degisiklik:"Günlük Kasa ve Günlük İşlem'deki her ekleme, değişiklik ve silme kaydedilir (Günlük İşlem 17 Kasım 2026'dan itibaren). AX aktarımı satırlarında Kim = aktarımı onaylayan kişi; bu kayıtlar silinemez. Seçilen ayda yapılan tüm işlemler listelenir. Değiştirilen kayıtlarda eski → yeni değer yazar; kapanıştan sonra yapılan değişiklikler ayrıca işaretlenir.",
+        degisiklik:"Günlük Kasa ve Günlük İşlem'deki her ekleme, değişiklik ve silme kaydedilir (Günlük İşlem 17 Kasım 2026'dan itibaren). AX aktarımı satırlarında Kim = aktarımı onaylayan kişi; bu kayıtlar silinemez. Seçilen ayda yapılan tüm işlemler listelenir. Değiştirilen kayıtlarda eski → yeni değer yazar.",
         mutabakat:"Günlük Kasa'ya girilen satışlar ile Satış Analizi'ne yüklenen sistem (ERP) satış detayının karşılaştırması. Sistemde olup kasaya girilmeyen satışlar en önemli uyarıdır."}[KT.sub]}</div>
     </section>`;
   if(KT.err)return head+`<div class="banner bad"><span>${esc(KT.err)}</span></div>`;
@@ -4332,14 +4329,11 @@ function ktRules(){
   // Kasa günleri
   const stores=ktStores(),[y,mo]=KT.month.split("-").map(Number),last=KT.month+"-"+pad(new Date(y,mo,0).getDate()),end=last<TODAY?last:iso(addDays(parse(TODAY),-1));
   const days=[];for(let x=parse(KT.month+"-01");iso(x)<=end;x=addDays(x,1))days.push(iso(x));
-  const has=new Set(E.map(e=>e.area_id+"|"+e.date)),closed=new Set((d.closes||[]).map(c=>c.area_id+"|"+c.date));
-  const empty=[],open=[];
+  const has=new Set(E.map(e=>e.area_id+"|"+e.date));
+  const empty=[];
   stores.forEach(a=>days.forEach(ds=>{const k=a.id+"|"+ds;const row={id:null,date:ds,area_id:a.id,customer:"",urun:"",amount:null};
-    if(!has.has(k))empty.push({...row,detail:"Bu gün kasaya hiç kayıt girilmemiş"});else if(!closed.has(k))open.push({...row,detail:"Kayıt var, kasa kapatılmamış"})}));
+    if(!has.has(k))empty.push({...row,detail:"Bu gün kasaya hiç kayıt girilmemiş"})}));
   R.push({k:"bos",sev:"bad",t:"Kasaya hiç kayıt girilmemiş gün",h:"Mağaza açıksa o günün satış ve tahsilatları eksik demektir; Satış Analizi de eksik çıkar.",rows:empty});
-  R.push({k:"farkli",sev:"bad",t:"Onaylanmamış sayım farkı",h:"Kasa kapanışında sayılan ile beklenen arasında fark var ve yönetici onayı yok.",
-    rows:(d.closes||[]).filter(c=>Math.abs(+c.diff)>=1&&!c.approved_at).map(c=>({id:null,date:c.date,area_id:c.area_id,customer:"",urun:"",amount:+c.diff,detail:`Sayılan ${TL(+c.counted)} · beklenen ${TL(+c.expected)}`}))});
-  R.push({k:"kapanmadi",sev:"info",t:"Kasası kapatılmamış gün",h:"Kayıt girilmiş ama gün sonu sayımı yapılmamış.",rows:open});
   R.push({k:"temsilci",sev:"info",t:"Temsilcisi boş satış",h:"Temsilci performansı ve prim hesabında bu satışlar görünmez.",
     rows:sat.filter(l=>!(l.rep||"").trim()).map(l=>mk(l,"Temsilci seçilmemiş"))});
   return R;
@@ -4366,27 +4360,22 @@ function ktUyari(){
 function ktGunluk(){
   const d=KT.d,stores=ktStores().length?ktStores():S.areas;
   const days=[];for(let i=0;i<14;i++)days.push(iso(addDays(parse(TODAY),-i)));
-  let open=0,diffs=0,unappr=0,disc=0,late=0;
+  let none=0,n=0,disc=0,ipt=0;
   const cell=(a,ds)=>{
-    const E=d.entries.filter(e=>e.area_id===a.id&&e.date===ds);const c=d.closes.find(x=>x.area_id===a.id&&x.date===ds);
-    const dc=E.filter(e=>e.kind==="SATIŞ"&&+e.extra_discount>0.5).length;const al=d.logs.filter(l=>l.area_id===a.id&&l.date===ds&&l.after_close&&l.entry_id).length;
-    const noReason=0;
-    let st;
-    if(!c){if(ds<TODAY&&E.length){open++;st='<span class="chip late">Kapanmadı</span>'}else if(ds<TODAY){st='<span class="muted">Kayıt yok</span>'}else st='<span class="chip warn">Açık</span>'}
-    else if(Math.abs(+c.diff)>=1&&!c.approved_at){diffs++;st=`<span class="chip late">Fark ${TLs(+c.diff)}</span>`}
-    else if(!c.approved_at){unappr++;st='<span class="chip xfer">Onay bekliyor</span>'}
-    else st='<span class="chip in">Onaylı</span>';
-    disc+=dc;late+=al;
-    return`<td class="clickable" data-kt-go="${a.id}|${ds}"><div class="ktcell">${st}${dc?`<span class="chip warn" title="Liste altı satış">${dc} indirim</span>`:""}${al?`<span class="chip late" title="Kapanıştan sonra değişiklik">${al} değişiklik</span>`:""}<span class="muted" style="font-size:11px">${E.length?E.length+" kayıt":""}</span></div></td>`;
+    const E=d.entries.filter(e=>e.area_id===a.id&&e.date===ds);
+    const dc=E.filter(e=>e.kind==="SATIŞ"&&+e.extra_discount>0.5).length,ic=E.filter(e=>e.kind==="İPTAL").length;
+    n+=E.length;disc+=dc;ipt+=ic;if(!E.length&&ds<TODAY)none++;
+    const st=E.length?`<span class="chip in">${E.length} kayıt</span>`:ds<TODAY?'<span class="chip late">Kayıt yok</span>':'<span class="muted">Henüz kayıt yok</span>';
+    return`<td class="clickable" data-kt-go="${a.id}|${ds}"><div class="ktcell">${st}${dc?`<span class="chip warn" title="Liste altı satış">${dc} indirim</span>`:""}${ic?`<span class="chip out">${ic} iptal</span>`:""}</div></td>`;
   };
   const body=days.map(ds=>{const dd=parse(ds);return`<tr><td class="num"><b>${pad(dd.getDate())}.${pad(dd.getMonth()+1)}</b> <span class="muted">${dd.toLocaleDateString("tr-TR",{weekday:"short"})}</span></td>${stores.map(a=>cell(a,ds)).join("")}</tr>`}).join("");
   return`<section class="kpis">
-    <div class="kpi"><label>Kapanmamış gün</label><div class="v num ${open?"neg":""}">${open}</div><div class="s">Kayıt var, kasa kapatılmamış</div></div>
-    <div class="kpi"><label>Sayım farkı</label><div class="v num ${diffs?"neg":""}">${diffs}</div><div class="s">Onay bekleyen farklı kapanış</div></div>
-    <div class="kpi"><label>Onay bekleyen</label><div class="v num">${unappr}</div><div class="s">Farksız kapanış</div></div>
-    <div class="kpi"><label>Liste altı satış</label><div class="v num ${disc?"neg":""}">${disc}</div><div class="s">${late?`<span class="neg">${late} kapanış sonrası değişiklik</span>`:"Kapanış sonrası değişiklik yok"}</div></div>
+    <div class="kpi"><label>Kayıt girilmemiş gün</label><div class="v num ${none?"neg":"pos"}">${none}</div><div class="s">Mağaza açıksa satışlar eksik demektir</div></div>
+    <div class="kpi"><label>Toplam kayıt</label><div class="v num">${fmt0.format(n)}</div><div class="s">Son 14 gün</div></div>
+    <div class="kpi"><label>İptal</label><div class="v num">${ipt}</div><div class="s">Satış gününe yazılan iptaller</div></div>
+    <div class="kpi"><label>Liste altı satış</label><div class="v num ${disc?"neg":""}">${disc}</div><div class="s">Ayrıntı: İndirim kontrolü</div></div>
   </section>
-  <section class="panel"><div class="panel-h"><h2>Son 14 gün</h2>${unappr?`<button class="btn sm primary" id="ktApproveAll" type="button">Farksız kapanışları onayla (${unappr})</button>`:""}</div>
+  <section class="panel"><div class="panel-h"><h2>Son 14 gün</h2></div>
     <div class="tbl-wrap"><table style="min-width:${180+stores.length*260}px"><thead><tr><th>Gün</th>${stores.map(a=>`<th>${esc(a.name)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
   </section>`;
 }
@@ -4441,16 +4430,16 @@ function ktLog(){
     const ch=[];[["amount","Tutar",v=>TL(+v)],["pay","Ödeme",v=>PAY_L[v]||v],["madde_kodu","Ürün",v=>(GK.prodMap[v]||{}).urun||v||"—"],["date","Tarih",v=>v],["customer","Müşteri",v=>v||"—"],["discount_reason","İndirim açıklaması",v=>v||"—"],["installments","Taksit",v=>v||"—"],["card","Kart",v=>v||"—"]].forEach(([k,lb,f])=>{if(String(o[k]??"")!==String(n[k]??""))ch.push(`${lb}: ${esc(f(o[k]))} → <b>${esc(f(n[k]))}</b>`)});
     return base+(ch.length?"<br>"+ch.join(" · "):"");
   };
-  const cnt=a=>L.filter(l=>l.action===a).length,nAc=L.filter(l=>l.after_close).length,nGun=L.filter(l=>/GÜN/.test(l.action||"")).length;
+  const cnt=a=>L.filter(l=>l.action===a).length,nI=L.filter(isI).length;
   return`<section class="kpis">
     <div class="kpi"><label>Eklendi</label><div class="v num">${fmt0.format(cnt("EKLENDİ"))}</div><div class="s">${ymLabel(KT.month)}</div></div>
     <div class="kpi"><label>Değişti</label><div class="v num">${fmt0.format(cnt("DEĞİŞTİ"))}</div><div class="s">Eski → yeni değer yazar</div></div>
-    <div class="kpi"><label>Silindi</label><div class="v num ${cnt("SİLİNDİ")?"neg":""}">${fmt0.format(cnt("SİLİNDİ"))}</div><div class="s">Kasa kapanış / açılış ${fmt0.format(nGun)}</div></div>
-    <div class="kpi"><label>Kapanış sonrası</label><div class="v num ${nAc?"neg":""}">${fmt0.format(nAc)}</div><div class="s">Kapatılmış güne dokunulan</div></div>
+    <div class="kpi"><label>Silindi</label><div class="v num ${cnt("SİLİNDİ")?"neg":""}">${fmt0.format(cnt("SİLİNDİ"))}</div><div class="s">Silinen kayıtlar burada saklanır</div></div>
+    <div class="kpi"><label>Toplam işlem</label><div class="v num">${fmt0.format(L.length)}</div><div class="s">Günlük Kasa ${fmt0.format(L.length-nI)} · diğer ${fmt0.format(nI)}</div></div>
   </section>
   <section class="panel"><div class="panel-h"><h2>Değişiklik geçmişi · ${ymLabel(KT.month)}</h2><span class="meta">${fmt0.format(L.length)} kayıt</span></div>
     ${L.length?`<div class="tbl-wrap"><table style="min-width:900px"><thead><tr><th>Zaman</th><th>Kaynak</th><th>İşlem</th><th>Kayıt günü</th><th>Mağaza</th><th>Kim</th><th>Ayrıntı</th></tr></thead><tbody>
-    ${L.map(l=>`<tr ${l.after_close?'style="background:var(--out-bg)"':""}><td class="num">${new Date(l.at).toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</td><td>${src(l)}</td><td>${chip(l.action)}${l.after_close?' <span class="chip late">Kapanış sonrası</span>':""}</td><td class="num">${l.date?l.date.split("-").reverse().join("."):""}</td><td>${esc(areaName(l.area_id))}</td><td>${esc(whoL(l))}</td><td style="white-space:normal;min-width:320px">${desc(l)}</td></tr>`).join("")}</tbody></table></div>`
+    ${L.map(l=>`<tr><td class="num">${new Date(l.at).toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</td><td>${src(l)}</td><td>${chip(l.action)}</td><td class="num">${l.date?l.date.split("-").reverse().join("."):""}</td><td>${esc(areaName(l.area_id))}</td><td>${esc(whoL(l))}</td><td style="white-space:normal;min-width:320px">${desc(l)}</td></tr>`).join("")}</tbody></table></div>`
     :'<div class="empty">Kayıt yok.</div>'}
   </section>`;
 }
@@ -4503,11 +4492,6 @@ function bindKontrol(){
   const vf=$("#vrF");if(vf)vf.onchange=()=>{VR.f=vf.value;render()};const vm=$("#vrManual");if(vm)vm.onclick=openVrManual;const vc=$("#vrCmpClose");if(vc)vc.onclick=()=>{VR.cmp=null;render()};
   document.querySelectorAll("#app [data-kt-rule]").forEach(el=>el.onclick=e=>{e.stopPropagation();const k=el.dataset.ktRule;KT.openRule=KT.openRule===k?null:k;render()});
   document.querySelectorAll("#app [data-kt-go]").forEach(td=>td.onclick=()=>{const[area,date]=td.dataset.ktGo.split("|");GK.area=area;GK.date=date;GK.view="gun";GK.key=null;go("gunluk")});
-  const ap=$("#ktApproveAll");if(ap)ap.onclick=async()=>{
-    const list=KT.d.closes.filter(c=>!c.approved_at&&Math.abs(+c.diff)<1);ap.disabled=true;
-    for(const c of list){const{error}=await sb.from("kasa_close").update({approved_by:S.me.id,approved_at:new Date().toISOString(),approve_note:"Toplu onay (farksız)"}).eq("area_id",c.area_id).eq("date",c.date);if(error){toast(errMsg(error));break}}
-    toast(list.length+" kapanış onaylandı");KT.key=null;render();
-  };
 }
 
 /* === KULLANICILAR & BİRİMLER (yönetici) === */
