@@ -182,6 +182,29 @@ main{display:flex;flex-direction:column;gap:20px;padding-top:20px}
 .sp-def b{display:block;color:var(--ink);font-size:12px}
 .nm-s{all:unset;cursor:pointer}.nm-s:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.nm-g td{background:var(--surface-2);font-weight:600}.nm-g .nm-s,.nm-p{color:var(--accent)}.nm-t{font-size:12px}.nm-t th,.nm-t td{padding:7px 8px!important}.nm-t td:not(.num),.nm-t th{white-space:normal}.nm-t th{letter-spacing:.03em;vertical-align:bottom}.nm-t .chip{font-size:10px;padding:1px 6px}.nm-i{padding-left:26px!important;color:var(--ink-2)}#nmBody{display:contents}
 .sp-def sup{color:var(--accent);font-weight:700}
+.sp-sort{cursor:pointer;user-select:none}.sp-sort:hover{color:var(--ink)}.sp-sort.on{color:var(--accent)}
+.sp-rep td.sp-good{background:var(--in-bg);color:var(--in)}.sp-rep td.sp-bad{background:var(--out-bg);color:var(--out)}
+.sp-rep td.sp-good small,.sp-rep td.sp-bad small{color:inherit;opacity:.75}
+.sp-key{display:inline-flex;align-items:center;gap:5px;margin-right:12px}.sp-key i{width:10px;height:10px;border-radius:3px;display:inline-block}.sp-key i.g{background:var(--in-bg);border:1px solid var(--in)}.sp-key i.b{background:var(--out-bg);border:1px solid var(--out)}
+.sp-hl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:900px){.sp-hl{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (max-width:520px){.sp-hl{grid-template-columns:minmax(0,1fr)}}
+.sp-hl-i{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--surface-2);display:flex;flex-direction:column;gap:2px;min-width:0}
+.sp-hl-i.in{border-left-color:var(--in)}.sp-hl-i.out{border-left-color:var(--out)}.sp-hl-i.warn{border-left-color:var(--warn)}
+.sp-hl-i label{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);font-weight:600}
+.sp-hl-i b{font-size:14px}.sp-hl-i .v{font-size:20px;font-weight:600}.sp-hl-i.in .v{color:var(--in)}.sp-hl-i.out .v{color:var(--out)}.sp-hl-i.warn .v{color:var(--warn)}
+.sp-hl-i small{font-size:11.5px;color:var(--ink-3)}
+.sp-lede{margin:0;font-size:14.5px;line-height:1.55;color:var(--ink-2);max-width:95ch}
+.sp-lede b{color:var(--ink)}
+.sp-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px 32px}
+.sp-h3{font-size:13px;font-weight:600;color:var(--ink-2);margin:0 0 8px}
+.sp-rep tfoot td{font-weight:700;background:var(--surface-2);border-top:2px solid var(--line)}
+.sp-mx{table-layout:fixed;font-size:12.5px}
+.sp-mx th{white-space:normal;vertical-align:bottom;font-size:10px;letter-spacing:.02em;line-height:1.2;padding:6px 4px}
+.sp-mx td,.sp-mx td.r{padding:7px 6px;text-align:center}
+.sp-mx th.r{text-align:center}
+.sp-mx td:first-child{text-align:left;white-space:nowrap}
+.sp-grp{table-layout:fixed;min-width:640px}
+.sp-grp td{overflow:hidden;text-overflow:ellipsis}
 .grid2.eq{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
 @media (max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
@@ -1493,13 +1516,13 @@ function bindSatis(){
    İptal, orijinal satışın gününe ve sepetine düşülür. Kurumsal Satış birimi hariç (ayrı sayılır).
    0–1 TL birim fiyatlı satırlar (hediye, klima iç ünitesi) ve ek garanti satırları ürün sayılmaz, ciroya girer.
    Ek garanti oranı müşteri-ay bazında; KEA oranı beyaz eşya içeren sepetlerde. */
-const SP={months:[],monthsLoaded:false,period:null,store:"",lines:null,linesFor:null,loading:false,err:null,at:0};
+const SP={sort:{k:"sepet",d:-1},months:[],monthsLoaded:false,period:null,store:"",lines:null,linesFor:null,loading:false,err:null,at:0};
 const SP_KOTA={"KÜÇÜK EV ALETLERİ":"Küçük ev aletleri","PİŞİRİCİLER":"Pişirici","KOTA DIŞI":"Kota dışı","KURUTMA MAKİNASI":"Kurutma mak.","ÇAMAŞIR MAKİNASI":"Çamaşır mak.",
   "SOĞUTUCU":"Soğutucu","BULAŞIK (SOLO+ANK.)":"Bulaşık mak.","FIRIN (SOLO+ANK.)":"Fırın","TV":"TV","SÜPÜRGE":"Süpürge","KLİMA":"Klima","DONDURUCU":"Dondurucu",
   "HAVALANDIRMA":"Havalandırma","SU SEBİLİ":"Su sebili","BİLGİSAYAR VE TABLET":"Bilgisayar/tablet","55":"Elektronik","60":"Elektronik","80":"Elektronik"};
 const SP_BEYAZ=new Set(["Çamaşır mak.","Kurutma mak.","Soğutucu","Bulaşık mak.","Pişirici","Fırın","Dondurucu"]);
 const SP_KEA="Küçük ev aletleri";
-const spGrp=l=>/EK GARANT|(^|[^A-ZÇĞİÖŞÜ0-9])EG([^A-ZÇĞİÖŞÜ0-9]|$)/.test(normTR(l.urun))?"Ek garanti":(SP_KOTA[normTR(l.kota)]||(l.kota&&l.kota!=="—"?l.kota:"Diğer"));
+const spGrp=l=>/EK GARANT|(^|[^A-ZÇĞİÖŞÜ0-9])EG([^A-ZÇĞİÖŞÜ0-9]|$)/.test(normTR(l.urun))?"Ek garanti":(SP_KOTA[normTR(l.kota)]||(l.kota&&l.kota!=="—"?l.kota:"Kota grubu yok"));
 const spStore=l=>{const r=normTR(l.rep);return r==="HESAP SEPETİ"||r==="PAZARYERİ"?"İNTERNET":saStoreName(l.area_id)};
 const spPct=(a,b)=>b?a/b*100:null;
 const spP=v=>v==null?"—":"%"+v.toLocaleString("tr-TR",{minimumFractionDigits:1,maximumFractionDigits:1});
@@ -1619,11 +1642,31 @@ const SP_REP_COLS=[
   ["kom","Kart<br>komisyonu","Bu satışlar için bankaya ödenen POS komisyonu (TL): kart × taksit oranı, Ayarlar → Fiyat & Komisyon'daki oranlarla."],
   ["komCiro","Komisyon /<br>ciro","Kart komisyonunun cironun yüzde kaçı olduğu: temsilcinin satışlarının bize ödeme maliyeti. Altta: yalnızca kartlı satışlarda komisyon oranı."]];
 const spTL0=v=>v==null?"—":fmt0.format(v)+" ₺";
-function spRepRow(r,name){
-  const sm=t=>`<small>${t}</small>`;
-  const eg=r.eg.musteri>=5?spP(r.eg.oran)+sm(`${r.eg.egMusteri}/${r.eg.musteri}`):`<span class="muted">—</span>`+sm(r.eg.musteri?`${r.eg.egMusteri}/${r.eg.musteri}`:"");
-  const kea=r.beyaz>=5?spP(r.kea)+sm(r.beyaz):`<span class="muted">—</span>`;
-  return`<tr><td>${name}</td><td class="r num">${fmt0.format(r.sepet)}</td><td class="r num">${spTL0(r.ciro)}</td><td class="r num">${spTL0(r.ort)}</td><td class="r num">${spD2(r.adet)}</td><td class="r num">${spP(r.cokGrup)}</td><td class="r num">${eg}</td><td class="r num">${kea}</td><td class="r num">${spP(r.kartPay)}</td><td class="r num">${r.taksit==null?"—":r.taksit.toLocaleString("tr-TR",{maximumFractionDigits:1})}</td><td class="r num">${spTL0(r.kom)}</td><td class="r num"><b>${spP(r.komCiro)}</b>${r.komKart==null?"":sm("kartta "+spP(r.komKart))}</td></tr>`;
+/* Ekip ortalamasına göre işaret: belirgin iyi (yeşil) / kötü (kırmızı). hb = yüksek iyi mi. */
+const SP_CMP={ort:1,adet:1,cokGrup:1,eg:1,kea:1,komCiro:0};
+function spMark(v,avg,hb,ok){if(!ok||v==null||avg==null||!avg)return"";const r=v/avg;const good=hb?r>=1.15:r<=0.85,bad=hb?r<=0.85:r>=1.15;return good?" sp-good":bad?" sp-bad":""}
+function spRepRow(r,name,A){
+  const sm=t=>`<small>${t}</small>`;const m=(k,v,ok)=>A?spMark(v,k==="eg"?A.eg.oran:A[k],SP_CMP[k],ok):"";
+  const egOk=r.eg.musteri>=5,keaOk=r.beyaz>=5,ok=r.sepet>=10;
+  const eg=egOk?spP(r.eg.oran)+sm(`${r.eg.egMusteri}/${r.eg.musteri} müşteri`):`<span class="muted">—</span>`+sm(r.eg.musteri?`${r.eg.egMusteri}/${r.eg.musteri}`:"");
+  const kea=keaOk?spP(r.kea)+sm(`${r.beyaz} sepet`):`<span class="muted">—</span>`;
+  return`<tr><td>${name}</td><td class="r num">${fmt0.format(r.sepet)}</td><td class="r num">${spTL0(r.ciro)}</td><td class="r num${m("ort",r.ort,ok)}">${spTL0(r.ort)}</td><td class="r num${m("adet",r.adet,ok)}">${spD2(r.adet)}</td><td class="r num${m("cokGrup",r.cokGrup,ok)}">${spP(r.cokGrup)}</td><td class="r num${m("eg",r.eg.oran,ok&&egOk&&r.eg.musteri>=10)}">${eg}</td><td class="r num${m("kea",r.kea,ok&&keaOk&&r.beyaz>=10)}">${kea}</td><td class="r num">${spP(r.kartPay)}</td><td class="r num">${r.taksit==null?"—":r.taksit.toLocaleString("tr-TR",{maximumFractionDigits:1})}</td><td class="r num">${spTL0(r.kom)}</td><td class="r num${m("komCiro",r.komCiro,ok&&r.kom>0)}"><b>${spP(r.komCiro)}</b>${r.komKart==null?"":sm("kartta "+spP(r.komKart))}</td></tr>`;
+}
+const spSortVal=(r,k)=>k==="eg"?(r.eg.musteri>=5?r.eg.oran:-1):k==="kea"?(r.beyaz>=5?r.kea:-1):k==="k"?r.k:(r[k]??-1);
+function spSorted(rows){const{k,d}=SP.sort;return rows.slice().sort((a,b)=>{const x=spSortVal(a,k),y=spSortVal(b,k);return typeof x==="string"?d*x.localeCompare(y,"tr"):d*(x-y)})}
+/* Öne çıkanlar: en az 10 sepetli temsilciler arasında */
+function spHighlights(R){
+  const P=R.reps.filter(r=>r.sepet>=10),out=[];if(!P.length)return out;
+  const best=(f,ok=()=>true,hb=true)=>{const L=P.filter(ok).filter(r=>f(r)!=null);if(L.length<2)return null;return L.reduce((a,b)=>(hb?f(b)>f(a):f(b)<f(a))?b:a)};
+  const add=(tone,lab,r,val,sub)=>r&&out.push({tone,lab,who:r.k,val,sub});
+  const a=best(r=>r.cokGrup);add("in","En yüksek çapraz satış",a,a&&spP(a.cokGrup),a&&`Ekip ${spP(R.T.cokGrup)}`);
+  const o=best(r=>r.ort);add("in","En yüksek ortalama sepet",o,o&&spTL0(o.ort),o&&`Ekip ${spTL0(R.T.ort)}`);
+  const e=best(r=>r.eg.oran,r=>r.eg.musteri>=10);add("in","Ek garantide en iyi",e,e&&spP(e.eg.oran),e&&`${e.eg.egMusteri}/${e.eg.musteri} müşteri · ekip ${spP(R.EG.oran)}`);
+  const ew=best(r=>r.eg.oran,r=>r.eg.musteri>=10,false);if(ew&&ew!==e)add("out","Ek garantide en düşük",ew,spP(ew.eg.oran),`${ew.eg.egMusteri}/${ew.eg.musteri} müşteri · ekip ${spP(R.EG.oran)}`);
+  const k=best(r=>r.komCiro,r=>r.kom>0);add("out","En yüksek komisyon maliyeti",k,k&&spP(k.komCiro),k&&`${spTL0(k.kom)} · ort. ${k.taksit==null?"—":k.taksit.toLocaleString("tr-TR",{maximumFractionDigits:1})} taksit · ekip ${spP(R.T.komCiro)}`);
+  const g=R.grup.filter(x=>x.sepet>=10&&x.g!=="Kota grubu yok"&&x.g!=="Kota dışı").sort((x,y)=>y.tek-x.tek)[0];
+  if(g)out.push({tone:"warn",lab:"Çapraz satış fırsatı",who:g.g,val:spP(g.tek),sub:`${g.sepet} sepetin bu kadarında yanında başka ürün yok`});
+  return out;
 }
 function vSepet(){
   if(!SP.err&&!SP.loading&&(!SP.monthsLoaded||(SP.period&&SP.linesFor!==SP.period)||Date.now()-SP.at>60000))spLoad();
@@ -1634,65 +1677,63 @@ function vSepet(){
       <button class="btn sm" id="spRefresh" type="button">Yenile</button>
       ${SP.linesFor&&SP.linesFor===SP.period?`<button class="btn sm primary" id="spXlsx" type="button">Excel indir</button>`:""}
     </div></div>
-    <div class="hint">Günlük Kasa'daki satışlardan, iptaller düşülerek. <b>Sepet</b> = aynı müşterinin aynı gün aldığı her şey. <b>Çapraz satış</b> = sepette birden fazla ürün grubu (kota grubu) olması. Kurumsal Satış hariç. Tanımlar sayfanın altında.</div></section>`;
+    <!--SP_LEDE--><div class="hint">Günlük Kasa'daki satışlardan, iptaller düşülerek. <b>Sepet</b> = aynı müşterinin aynı gün aldığı her şey. <b>Çapraz satış</b> = sepette farklı gruptan en az iki ürün olması. Kurumsal Satış hariç. Ayrıntılı tanımlar sayfanın en altında.</div></section>`;
   if(SP.err)return head+`<div class="banner bad"><span>${esc(SP.err)}</span></div>`;
   if(!SP.monthsLoaded||SP.linesFor!==SP.period)return head+(SP.monthsLoaded&&!SP.period?'<div class="empty">Günlük Kasa\'da satış yok.</div>':'<div class="empty">Yükleniyor…</div>');
   const R=spCompute(SP.lines,SP.period,SP.store),T=R.T;
   if(!T.sepet)return head+'<div class="empty">Bu ay ve mağazada satış yok.</div>';
   const A1=R.adetD[0],A4=R.adetD[3];
   const egElig=R.EG.musteri;
-  const matrix=R.G.slice(0,14);
   const heat=(a,c)=>{const n=R.pc(a,c),base=R.gc.get(a)||0,o=a===c?null:spPct(n,base);
     if(a===c)return`<td class="r num" style="background:var(--surface-2);color:var(--ink-3)" title="${esc(a)}: ${n} sepet">${n}</td>`;
     const s=o==null?0:Math.min(1,o/60);
     return`<td class="r num" style="${n?`background:color-mix(in srgb,var(--accent) ${Math.round(8+s*80)}%,transparent);${s>.5?"color:var(--on-accent);":""}`:"color:var(--ink-3)"}" title="${esc(a)} içeren ${base} sepetin ${n} tanesinde ${esc(c)} de var${o==null?"":" ("+spP(o)+")"}">${n?Math.round(o):"·"}</td>`};
-  const egCell=e=>e.musteri>=5?`${spP(e.oran)} <span class="muted" style="font-size:11px">(${e.egMusteri}/${e.musteri})</span>`:`<span class="muted">${e.musteri?`${e.egMusteri}/${e.musteri}`:"—"}</span>`;
-  const keaCell=r=>r.beyaz>=5?`${spP(r.kea)} <span class="muted" style="font-size:11px">(${r.beyaz})</span>`:`<span class="muted">—</span>`;
-  return head+`
-  <div class="insight" style="font-size:14px"><span>Sepetlerin <b>${spP(A1.pay)}</b>'i tek ürünlü, cironun <b>${spP(A1.ciroPay)}</b>'ini getiriyor. 4+ ürünlü sepetler sepetlerin <b>${spP(A4.pay)}</b>'i, cironun <b>${spP(A4.ciroPay)}</b>'i.</span></div>
+  const matrix=R.G.filter(g=>(R.gc.get(g)||0)>=10&&g!=="Kota grubu yok").slice(0,12);
+  const az=R.G.filter(g=>!matrix.includes(g));const RA={...R.T,eg:R.EG};const HL=spHighlights(R);
+  const sec=(id,title,hint,body,meta)=>`<section class="panel" id="${id}"><div class="panel-h"><h2>${title}</h2>${meta?`<span class="meta">${meta}</span>`:""}</div>${hint?`<div class="hint" style="margin-top:-8px">${hint}</div>`:""}${body}</section>`;
+  const repTable=(rows,first,foot,sortable)=>`<div class="tbl-wrap"><table class="sp-rep"><thead><tr>${SP_REP_COLS.map((c,i)=>{const on=sortable&&SP.sort.k===c[0];return`<th class="${i?"r":""}${sortable?" sp-sort":""}${on?" on":""}" ${sortable?`data-sk="${c[0]}"`:""} title="${esc(c[2])}">${i?c[1]:first}${on?(SP.sort.d<0?" ▾":" ▴"):""}</th>`}).join("")}</tr></thead>
+    <tbody>${rows}</tbody>${foot?`<tfoot>${spRepRow({...R.T,eg:R.EG},"Tüm satışlar")}</tfoot>`:""}</table></div>`;
+  return head.replace('<!--SP_LEDE-->',`<p class="sp-lede">Bu ay <b class="num">${fmt0.format(T.sepet)}</b> müşteriye <b class="num">${spTL0(T.ciro)}</b> satış yapıldı. Sepetlerin <b>${spP(A1.pay)}</b>'i tek ürünlü ve cironun <b>${spP(A1.ciroPay)}</b>'ini getiriyor; 4 ve üzeri ürünlü sepetler sepetlerin <b>${spP(A4.pay)}</b>'i olduğu hâlde cironun <b>${spP(A4.ciroPay)}</b>'ini getiriyor.</p>`)+`
   <section class="kpis">
-    <div class="kpi"><label>Sepet</label><div class="v num">${fmt0.format(T.sepet)}</div><div class="s">Ciro ${TL(T.ciro)}${!SP.store&&R.kurumsal.ciro?` · kurumsal hariç`:""}</div></div>
-    <div class="kpi"><label>Ortalama sepet</label><div class="v num">${TL(T.ort)}</div><div class="s">Medyan ${TL(T.med)}</div></div>
+    <div class="kpi"><label>Sepet (müşteri)</label><div class="v num">${fmt0.format(T.sepet)}</div><div class="s">Ciro ${spTL0(T.ciro)}${!SP.store&&R.kurumsal.ciro?` · kurumsal hariç`:""}</div></div>
+    <div class="kpi"><label>Ortalama sepet</label><div class="v num">${spTL0(T.ort)}</div><div class="s">Medyan ${spTL0(T.med)}</div></div>
     <div class="kpi"><label>Sepet başına ürün</label><div class="v num">${spD2(T.adet)}</div><div class="s">Çok ürünlü sepet ${spP(T.cokUrun)}</div></div>
-    <div class="kpi"><label>Çapraz satış oranı</label><div class="v num">${spP(T.cokGrup)}</div><div class="s">Birden fazla ürün grubu olan sepet</div></div>
+    <div class="kpi"><label>Çapraz satış oranı</label><div class="v num">${spP(T.cokGrup)}</div><div class="s">Farklı gruptan 2+ ürünlü sepet</div></div>
   </section>
   <section class="kpis">
-    <div class="kpi"><label>Ek garanti alan müşteri</label><div class="v num">${spP(R.EG.oran)}</div><div class="s">${R.EG.egMusteri} / ${egElig} beyaz eşya müşterisi</div></div>
-    <div class="kpi"><label>Ek garanti satışı</label><div class="v num">${fmt0.format(R.egAdet)} adet</div><div class="s">${TL(R.egTl)} · ürünlerin ${spP(R.EG.urunOran)}'i</div></div>
+    <div class="kpi"><label>Ek garanti alan müşteri</label><div class="v num">${spP(R.EG.oran)}</div><div class="s">${R.EG.egMusteri} / ${egElig} beyaz eşya müşterisi · ${fmt0.format(R.egAdet)} adet</div></div>
     <div class="kpi"><label>Beyaz eşyaya KEA</label><div class="v num">${spP(T.kea)}</div><div class="s">${fmt0.format(T.beyaz)} beyaz eşya sepetinden</div></div>
-    <div class="kpi"><label>İkinci beyaz eşya</label><div class="v num">${spP(T.ikinci)}</div><div class="s">Beyaz eşya sepetinde 2+ grup</div></div>
+    <div class="kpi"><label>Kartlı satış</label><div class="v num">${spP(T.kartPay)}</div><div class="s">Ort. ${T.taksit==null?"—":T.taksit.toLocaleString("tr-TR",{maximumFractionDigits:1})} taksit</div></div>
+    <div class="kpi"><label>Kart komisyonu</label><div class="v num">${spTL0(T.kom)}</div><div class="s">Cironun ${spP(T.komCiro)}'i · kartlı satışta ${spP(T.komKart)}</div></div>
   </section>
-  <div class="grid2 eq">
-    <section class="panel"><div class="panel-h"><h2>Sepetteki ürün adedine göre</h2></div>${spBars(R.adetD,k=>k+" ürün")}</section>
-    <section class="panel"><div class="panel-h"><h2>Sepet tutarına göre</h2></div>${spBars(R.tlD,k=>k)}</section>
-  </div>
-  <section class="panel"><div class="panel-h"><div><h2>Hangi ürün grupları birlikte satılıyor?</h2><div class="hint">Satırdaki grubu içeren sepetlerin yüzde kaçında sütundaki grup da var. Gri köşegen: o grubu içeren sepet sayısı. Üzerine gelince ayrıntı görünür.</div></div></div>
-    <div class="tbl-wrap"><table style="min-width:${180+matrix.length*52}px"><thead><tr><th></th>${matrix.map(g=>`<th class="r" style="white-space:normal;vertical-align:bottom;font-size:10px;letter-spacing:.02em;width:52px">${esc(g)}</th>`).join("")}</tr></thead>
-    <tbody>${matrix.map(a=>`<tr><td><b>${esc(a)}</b></td>${matrix.map(c=>heat(a,c)).join("")}</tr>`).join("")}</tbody></table></div></section>
-  <section class="panel"><div class="panel-h"><div><h2>Ürün grubu bazında</h2><div class="hint"><b>Tek başına</b> = sepette başka ürün grubu yok. Sağda en çok birlikte satılan üç grup ve oranı.</div></div></div>
-    <div class="tbl-wrap"><table><thead><tr><th>Ürün grubu</th><th class="r">Sepet</th><th class="r">Tek başına</th><th>En çok yanında</th><th>2.</th><th>3.</th></tr></thead>
-    <tbody>${R.grup.map(r=>`<tr><td>${esc(r.g)}</td><td class="r num">${fmt0.format(r.sepet)}</td><td class="r num">${r.tek>=60?`<span class="chip warn">${spP(r.tek)}</span>`:spP(r.tek)}</td>${[0,1,2].map(i=>{const y=r.yan[i];return`<td>${y?`${esc(y.g)} <span class="num muted">${spP(y.oran)}</span>`:'<span class="muted">—</span>'}</td>`}).join("")}</tr>`).join("")}</tbody></table></div></section>
-  ${!SP.store?`<section class="panel"><div class="panel-h"><h2>Mağaza bazında</h2></div>
-    <div class="tbl-wrap"><table><thead><tr><th>Mağaza</th><th class="r">Sepet</th><th class="r">Ciro</th><th class="r">Ort. sepet</th><th class="r">Medyan</th><th class="r">Ürün / sepet</th><th class="r">Çapraz satış</th><th class="r">Ek garanti alan</th><th class="r">Beyaz eşyaya KEA</th></tr></thead>
-    <tbody>${R.stores.map(r=>`<tr><td>${esc(r.k)}</td><td class="r num">${fmt0.format(r.sepet)}</td><td class="r num">${TL(r.ciro)}</td><td class="r num">${TL(r.ort)}</td><td class="r num">${TL(r.med)}</td><td class="r num">${spD2(r.adet)}</td><td class="r num">${spP(r.cokGrup)}</td><td class="r num">${egCell(r.eg)}</td><td class="r num">${keaCell(r)}</td></tr>`).join("")}</tbody></table></div></section>`:""}
-  <section class="panel" id="spTemsilci"><div class="panel-h"><div><h2>Temsilci bazında</h2><div class="hint">En az 5 sepeti olan temsilciler${R.repsAz?` (${R.repsAz} temsilci daha az sepetli, listede yok)`:""}. Her sütunun ne anlama geldiği tablonun altında.</div></div></div>
-    <div class="tbl-wrap"><table class="sp-rep"><thead><tr>${SP_REP_COLS.map((c,i)=>`<th class="${i?"r":""}" title="${esc(c[2])}">${c[1]}<sup>${i+1}</sup></th>`).join("")}</tr></thead>
-    <tbody>${R.reps.map(r=>spRepRow(r,esc(r.k))).join("")||`<tr><td colspan="${SP_REP_COLS.length}" class="muted">5 ve üzeri sepeti olan temsilci yok.</td></tr>`}</tbody>
-    ${R.reps.length?`<tfoot>${spRepRow({...R.T,eg:R.EG},"Tüm satışlar")}</tfoot>`:""}</table></div>
-    <div class="sp-def">${SP_REP_COLS.map((c,i)=>`<div><b><sup>${i+1}</sup> ${c[1].replace(/<br>/g," ")}</b><span>${c[2]}</span></div>`).join("")}</div></section>
-  <section class="panel"><details><summary style="cursor:pointer;font-weight:600">Tanımlar ve varsayımlar</summary><ul class="hint" style="margin:10px 0 0;padding-left:18px">
+  ${HL.length?`<section class="panel" id="spOne"><div class="panel-h"><h2>Bu ay öne çıkanlar</h2><span class="meta">En az 10 sepetli temsilciler arasında</span></div><div class="sp-hl">${HL.map(h=>`<div class="sp-hl-i ${h.tone}"><label>${h.lab}</label><b>${esc(h.who)}</b><div class="v num">${h.val}</div><small>${h.sub}</small></div>`).join("")}</div></section>`:""}
+  ${sec("spTemsilci","Temsilci bazında",`<span class="sp-key"><i class="g"></i>ekip ortalamasından belirgin iyi</span><span class="sp-key"><i class="b"></i>belirgin kötü</span> · Sıralamak için başlığa, açıklama için başlığın üzerine gelin. En az 5 sepetli temsilciler${R.repsAz?` (${R.repsAz} temsilci listede yok)`:""}; renk 10+ sepette.`,
+    repTable(spSorted(R.reps).map(r=>spRepRow(r,esc(r.k),RA)).join("")||`<tr><td colspan="${SP_REP_COLS.length}" class="muted">5 ve üzeri sepeti olan temsilci yok.</td></tr>`,"Temsilci",R.reps.length,true))}
+  ${!SP.store?sec("spMagaza","Mağaza bazında","",repTable(R.stores.map(r=>spRepRow(r,esc(r.k),RA)).join(""),"Mağaza",true)):""}
+  ${sec("spBuyukluk","Sepet büyüklüğü","Her grupta sepetlerin payı (kırmızı) ve ciroya katkısı (mavi) yan yana. Az sayıdaki büyük sepet cironun büyük kısmını getiriyor.",
+    `<div class="sp-two"><div><h3 class="sp-h3">Sepetteki ürün adedine göre</h3>${spBars(R.adetD,k=>k+" ürün")}</div><div><h3 class="sp-h3">Sepet tutarına göre</h3>${spBars(R.tlD,k=>k)}</div></div>`)}
+  ${sec("spMatris","Hangi ürün grupları birlikte satılıyor?",`Satırdaki grubu alan müşterilerin yüzde kaçı sütundaki grubu da aldı. Gri köşegen: o grubu içeren sepet sayısı. Üzerine gelince ayrıntı görünür.${az.length?` 10'dan az sepetli gruplar (${az.map(esc).join(", ")}) aşağıdaki tabloda.`:""}`,
+    `<div class="tbl-wrap"><table class="sp-mx" style="min-width:${150+matrix.length*58}px"><colgroup><col style="width:150px">${matrix.map(()=>"<col>").join("")}</colgroup><thead><tr><th></th>${matrix.map(g=>`<th class="r">${esc(g)}</th>`).join("")}</tr></thead>
+    <tbody>${matrix.map(a=>`<tr><td><b>${esc(a)}</b></td>${matrix.map(c=>heat(a,c)).join("")}</tr>`).join("")}</tbody></table></div>`)}
+  ${sec("spGrup","Ürün grubu bazında",`<b>Tek başına</b> = sepette başka ürün grubu yok (turuncu: %60 ve üstü, çapraz satış fırsatı). Sağda en çok birlikte satılan üç grup ve oranı.`,
+    `<div class="tbl-wrap"><table class="sp-grp"><colgroup><col style="width:20%"><col style="width:8%"><col style="width:11%"><col><col><col></colgroup><thead><tr><th>Ürün grubu</th><th class="r">Sepet</th><th class="r">Tek başına</th><th>En çok yanında</th><th>2.</th><th>3.</th></tr></thead>
+    <tbody>${R.grup.map(r=>`<tr><td>${esc(r.g)}</td><td class="r num">${fmt0.format(r.sepet)}</td><td class="r num">${r.tek>=60?`<span class="chip warn">${spP(r.tek)}</span>`:spP(r.tek)}</td>${[0,1,2].map(i=>{const y=r.yan[i];return`<td>${y?`${esc(y.g)} <span class="num muted">${spP(y.oran)}</span>`:'<span class="muted">—</span>'}</td>`}).join("")}</tr>`).join("")}</tbody></table></div>`)}
+  <section class="panel"><details><summary style="cursor:pointer;font-weight:600">Sütunlar ne anlatıyor, tanımlar ve varsayımlar</summary><ul class="hint" style="margin:10px 0 0;padding-left:18px;line-height:1.6">
+    ${SP_REP_COLS.slice(1).map(c=>`<li><b>${c[1].replace(/<br>/g," ")}:</b> ${c[2]}</li>`).join("")}
     <li><b>Sepet:</b> aynı müşterinin aynı gün aldığı her şey (birden fazla sipariş olsa da). İptal, satışın yapıldığı güne ve sepete düşülür; sonraki aylarda girilen iptaller de dahil.</li>
     <li><b>Ürün sayılmayanlar:</b> birim fiyatı 1 TL ve altı satırlar (kampanya hediyesi, klima iç ünitesi) ve ek garanti satırları. Ciroya dahiller.</li>
     <li><b>Ek garanti alan müşteri:</b> çamaşır, kurutma, bulaşık, buzdolabı, dondurucu, fırın veya pişirici alan müşterilerden ay içinde ek garanti de alanların payı (ek garanti başka gün alınmış olsa da sayılır). Ürün adında "EK GARANTİ" ya da "EG" geçen satırlar.</li>
     <li><b>Beyaz eşyaya KEA:</b> beyaz eşya içeren sepetlerden küçük ev aleti de içerenlerin payı; kampanyayla düşük fiyata verilen KEA'lar da dahil.</li>
-    <li><b>Mağaza:</b> Günlük Kasa birimi; HESAP SEPETİ ve PAZARYERİ satışları İnternet. Kurumsal Satış birimi hariç${R.kurumsal.ciro?` (bu ay ${fmt0.format(R.kurumsal.n)} sepet, ${TL(R.kurumsal.ciro)})`:""}. <b>Temsilci:</b> sepetteki ürünlerin tutarca çoğunu satan.</li>
-    <li><b>Ürün grubu:</b> ürünün kota grubu. 55, 60 ve 80 kodlu kotalar (telefon, kulaklık, saat vb.) "Elektronik" olarak birleştirildi.</li></ul></details></section>`;
+    <li><b>Kart komisyonu:</b> Günlük Kasa'da her satışa yazılan POS komisyonu (Ayarlar → Fiyat &amp; Komisyon'daki kart × taksit oranı). Ödero kart sayılır.</li>
+    <li><b>Mağaza:</b> Günlük Kasa birimi; HESAP SEPETİ ve PAZARYERİ satışları İnternet. Kurumsal Satış birimi hariç${R.kurumsal.ciro?` (bu ay ${fmt0.format(R.kurumsal.n)} sepet, ${spTL0(R.kurumsal.ciro)})`:""}. <b>Temsilci:</b> sepetteki ürünlerin tutarca çoğunu satan.</li>
+    <li><b>Ürün grubu:</b> ürünün kota grubu. 55, 60 ve 80 kodlu kotalar (telefon, kulaklık, saat vb.) "Elektronik" olarak birleştirildi. Panele kota grubu girilmemiş ürünler "Kota grubu yok" olarak görünür.</li></ul></details></section>`;
 }
 
 function bindSepet(){
   if(S.view!=="sepet")return;
   const ms=$("#spMonth");if(ms)ms.onchange=()=>{SP.period=ms.value;SP.linesFor=null;render();spLoad()};
   const st=$("#spStore");if(st)st.onchange=()=>{SP.store=st.value;render()};
+  document.querySelectorAll("#spTemsilci th[data-sk]").forEach(th=>th.onclick=()=>{const k=th.dataset.sk;SP.sort=SP.sort.k===k?{k,d:-SP.sort.d}:{k,d:k==="k"?1:-1};render()});
   const rf=$("#spRefresh");if(rf)rf.onclick=()=>{SP.monthsLoaded=false;SP.linesFor=null;render();spLoad()};
   const xb=$("#spXlsx");if(xb)xb.onclick=async()=>{
     try{await loadXLSX()}catch(e){toast(errMsg(e));return}
