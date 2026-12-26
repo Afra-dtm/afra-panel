@@ -360,6 +360,28 @@ code{font-family:var(--mono);font-size:12px;background:var(--surface-2);padding:
 @media (prefers-color-scheme:dark){:root{--bg:#111418;--surface:#191e24;--surface-2:#1f252c;--line:#2d353e;--line-2:#252c34;--ink:#e8ecf0;--ink-2:#aab4bf;--ink-3:#7a8693;--accent:#f0596f;--accent-2:#3a1a20;--on-accent:#1a0b0e}
  .side{background:#161b20;color:#aab4bf;border-right-color:#2d353e}.side-brand b{color:#fff}.nav-i{color:#c3ccd5}.nav-i:hover{background:rgba(255,255,255,.07);color:#fff}
  .nav-i[aria-current="page"]{background:rgba(255,255,255,.1);color:#fff}.side-foot{border-top-color:#2d353e}}
+/* Günlük Kasa tabloları: yana kaydırmadan sığar (uzun metin alt satıra iner; dar ekranda her kayıt kart olur) */
+.gkt-w{container-type:inline-size;overflow-x:visible}
+table.gkt{min-width:0;font-size:12.5px}
+.gkt th,.gkt td{padding:8px 6px;white-space:normal;vertical-align:top}
+.gkt th:first-child,.gkt td:first-child{padding-left:10px}.gkt th:last-child,.gkt td:last-child{padding-right:10px}
+.gkt th{font-size:10.5px;letter-spacing:.03em;vertical-align:bottom}
+.gkt .num,.gkt .chip{white-space:nowrap}
+.gkt td .desc{max-width:none;overflow:visible;overflow-wrap:anywhere}
+.gkt td .desc{font-weight:500}.gkt-p{color:var(--ink-2);overflow-wrap:anywhere}.gkt td.gkt-full{width:36%}.gkt .chip{padding:1px 7px}
+@container (max-width:1000px){.gkt{font-size:12px}.gkt th,.gkt td{padding:7px 4px}.gkt th{font-size:10px;letter-spacing:0}}
+@container (max-width:860px){
+ table.gkt,.gkt tbody,.gkt tfoot{display:block}.gkt thead{display:none}
+ .gkt tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px 18px;padding:12px;border-bottom:1px solid var(--line)}
+ .gkt tbody:last-child tr:last-child{border-bottom:0}.gkt tfoot tr{background:var(--surface-2)}
+ .gkt td,.gkt td:first-child,.gkt td:last-child{order:2;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:0;border:0;text-align:right;background:none;width:auto}
+ .gkt td::before{content:attr(data-l);color:var(--ink-3);font-weight:400;font-family:var(--body);text-align:left;flex:none}
+ .gkt td.gkt-no,.gkt td:empty{display:none}
+ .gkt td.gkt-full{order:1;grid-column:1/-1;display:block;text-align:left;font-size:13px;width:auto}
+ .gkt td.gkt-top{order:0;font-size:14px;font-weight:600}.gkt td.gkt-full::before,.gkt td.gkt-top::before{content:none}
+ .gkt td.gkt-amt{grid-column:2/-1;justify-content:flex-end}.gkt td.gkt-day{grid-column:1/-1}
+}
+@container (max-width:600px){.gkt tr{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}.gkt td{flex-wrap:wrap;column-gap:6px}.gkt td.gkt-m{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -1768,7 +1790,7 @@ function bindSepet(){
 const PAYS=[["N","Nakit"],["KK","Kredi Kartı"],["AH","Açık Hesap"],["CS","Senet"],["EFT","Havale / EFT"]];
 const PAY_L=Object.fromEntries(PAYS);
 const TAKSITS=[1,2,3,4,5,6,7,8,9,10];
-const GK={view:"gun",area:null,date:null,month:null,entries:[],key:null,loading:false,err:null,devir:0,devirByArea:{},
+const GK={view:"gun",area:null,date:null,month:null,entries:[],key:null,loading:false,err:null,
   base:false,baseLoading:false,products:[],prodMap:{},rates:[],priceMap:null,prices:[],kasaStart:[],closes:[],lpCache:{},listMap:null,listRows:[]};
 const gkNeedsSql=e=>/daily_entries|products|pos_rates|kasa_start|kasa_devir|product_prices|kasa_close|list_prices_at|product_list_prices|discount_reason|ext_ref|does not exist|schema cache|Could not find/i.test((e&&e.message)||"");
 const GK_SQL_MSG="Günlük Kasa için veritabanı güncellemesi yapılmamış. Supabase → SQL Editor'de güncelleme dosyalarını (3, 4, 5, 6 ve 8 numaralı SQL) sırayla çalıştırın, sonra sayfayı yenileyin.";
@@ -1832,16 +1854,12 @@ async function gkLoad(force){
   GK.loading=true;GK.err=null;
   try{
     await gkEnsureBase();if(GK.err)throw{message:GK.err,_msg:true};
-    const areas=GK.area==="ALL"?gkStores().map(a=>a.id):[GK.area];
     let from,to;
     if(GK.view==="gun"){from=to=GK.date}else{const[y,m]=GK.month.split("-").map(Number);from=GK.month+"-01";to=GK.month+"-"+pad(new Date(y,m,0).getDate())}
     const rows=await gkFetch("daily_entries",q=>{q=q.gte("date",from).lte("date",to);return GK.area==="ALL"?q:q.eq("area_id",GK.area)},"created_at");
     GK.entries=rows.map(r=>({...r,amount:+r.amount,commission:+r.commission,qty:+r.qty,extra_discount:r.extra_discount==null?null:+r.extra_discount}));
     await gkLoadCancels();
     GK.closes=(await gkFetch("kasa_close",q=>{q=q.gte("date",from).lte("date",to);return GK.area==="ALL"?q:q.eq("area_id",GK.area)},"date")).map(c=>({...c,counted:+c.counted,expected:+c.expected,diff:+c.diff}));
-    GK.devirByArea={};
-    for(const a of areas){const{data,error}=await sb.rpc("kasa_devir",{p_area:a,p_date:from});if(error)throw error;GK.devirByArea[a]=+data||0}
-    GK.devir=Object.values(GK.devirByArea).reduce((s,x)=>s+x,0);
     GK.key=key;
   }catch(e){GK.err=e._msg?e.message:gkNeedsSql(e)?GK_SQL_MSG:errMsg(e)}
   GK.loading=false;if(S.view==="gunluk")render();
@@ -1932,36 +1950,32 @@ function gkDayHtml(){
     const neg=e.kind==="GİDER"||e.kind==="İPTAL";
     const prod=e.madde_kodu?(GK.prodMap[e.madde_kodu]||{}).urun||e.madde_kodu:"";
     const payTxt=e.kind==="GİDER"?(PAY_L[e.pay]||e.pay):e.pay==="KK"?`${esc(e.card||"Kart")} · ${e.installments||"?"} taksit`:(PAY_L[e.pay]||e.pay);
+    const prodH=prod?`<div class="gkt-p">${esc(prod)}${e.qty>1?` <span class="muted">×${fmt0.format(e.qty)}</span>`:""}</div>`:"";
     return`<tr ${e.kind==="İPTAL"?`data-gkx="${e.id}" class="clickable"`:canEditDaily(e)?`data-gk="${e.id}" class="clickable"`:""}>
-      <td class="num muted">${i+1}</td><td>${kindChip(e.kind)}</td>
-      ${multi?`<td>${esc(areaName(e.area_id))}</td>`:""}
-      <td>${e.kind==="İPTAL"?`<span class="desc">${esc(e.customer||"—")}</span><div class="muted" style="font-size:12px">${org?dTR(org.date)+" tarihli satışın iptali · ":""}Sebep: ${esc(e.note||"")}</div>`
-        :`<span class="desc ${full?"strike":""}">${esc(e.customer||e.note||"—")}</span>${e.customer&&e.note?`<span class="muted" style="font-size:12px"> · ${esc(e.note)}</span>`:""}${e.discount_reason?`<div class="muted" style="font-size:12px">İndirim: ${esc(e.discount_reason)}</div>`:""}${A&&e.special_abs!=null?`<div style="margin-top:2px"><span class="chip xfer" title="${esc((e.special_by_name||"")+(e.special_at?" · "+new Date(e.special_at).toLocaleString("tr-TR"):""))}">Özel alış ${TL(+e.special_abs)}${e.special_oliz?" − oliz":""}</span> <span class="muted" style="font-size:12px">${esc(e.special_note||"")}</span></div>`:""}`}
+      <td class="num muted gkt-no">${i+1}</td><td class="gkt-top">${kindChip(e.kind)}</td>
+      ${multi?`<td class="gkt-m" data-l="Mağaza">${esc(areaName(e.area_id))}</td>`:""}
+      <td class="gkt-full">${e.kind==="İPTAL"?`<span class="desc">${esc(e.customer||"—")}</span>${prodH}<div class="muted" style="font-size:12px">${org?dTR(org.date)+" tarihli satışın iptali · ":""}Sebep: ${esc(e.note||"")}</div>`
+        :`<span class="desc ${full?"strike":""}">${esc(e.customer||e.note||"—")}</span>${e.customer&&e.note?`<span class="muted" style="font-size:12px"> · ${esc(e.note)}</span>`:""}${prodH}${e.discount_reason?`<div class="muted" style="font-size:12px">İndirim: ${esc(e.discount_reason)}</div>`:""}${A&&e.special_abs!=null?`<div style="margin-top:2px"><span class="chip xfer" title="${esc((e.special_by_name||"")+(e.special_at?" · "+new Date(e.special_at).toLocaleString("tr-TR"):""))}">Özel alış ${TL(+e.special_abs)}${e.special_oliz?" − oliz":""}</span> <span class="muted" style="font-size:12px">${esc(e.special_note||"")}</span></div>`:""}`}
         ${cn?`<div style="margin-top:2px"><span class="chip late">${full?"İptal edildi":"Kısmen iptal "+fmt0.format(cq)+"/"+fmt0.format(e.qty)}</span> <span class="muted" style="font-size:12px">${cn.map(x=>dTR(x.date)+": "+esc(x.note||"")).join(" · ")}</span></div>`:""}</td>
-      <td>${esc(prod)}${e.qty>1?` <span class="muted">×${fmt0.format(e.qty)}</span>`:""}</td>
-      <td>${payTxt}</td>
-      <td class="r num ${neg?"neg":""}"><span class="${full?"strike":""}">${neg?"−":""}${TL(e.amount)}</span></td>
-      <td class="r num">${e.commission?(e.kind==="İPTAL"?"−":"")+TL(e.commission):"—"}</td>
-      <td class="r num">${e.kind!=="SATIŞ"?"—":e.extra_discount==null?(e.madde_kodu?'<span class="muted" title="Liste fiyatı yok">?</span>':"—"):e.extra_discount>0.5?`<span class="chip warn" title="Liste ${TL(e.list_price)} · oliz ${TL(e.oliz)}">${TL(e.extra_discount)}</span>`:e.extra_discount< -0.5?`<span class="muted" title="Net listenin üstünde">+${TL(-e.extra_discount)}</span>`:"0"}</td>
-      ${A?`<td class="r num">${e.kind==="İPTAL"?(c.known?"−"+TL(c.cost):"—"):e.kind!=="SATIŞ"?"—":c.known?TL(c.cost):'<span class="chip warn">Yok</span>'}</td><td class="r num ${kar==null?"":kar<0?"neg":"pos"}">${kar==null?"—":TL(kar)}</td>`:""}
-      <td class="muted" style="font-size:12px">${esc(e.rep||"")}</td>
+      <td class="gkt-m" data-l="Ödeme">${payTxt}</td>
+      <td class="r num gkt-top gkt-amt ${neg?"neg":""}"><span class="${full?"strike":""}">${neg?"−":""}${fmt.format(e.amount)}</span></td>
+      <td class="r num" data-l="Komisyon">${e.commission?(e.kind==="İPTAL"?"−":"")+fmt.format(e.commission):"—"}</td>
+      <td class="r num" data-l="Ekstra ind.">${e.kind!=="SATIŞ"?"—":e.extra_discount==null?(e.madde_kodu?'<span class="muted" title="Liste fiyatı yok">?</span>':"—"):e.extra_discount>0.5?`<span class="chip warn" title="Liste ${TL(e.list_price)} · oliz ${TL(e.oliz)}">${fmt.format(e.extra_discount)}</span>`:e.extra_discount< -0.5?`<span class="muted" title="Net listenin üstünde">+${fmt.format(-e.extra_discount)}</span>`:"0"}</td>
+      ${A?`<td class="r num" data-l="Maliyet">${e.kind==="İPTAL"?(c.known?"−"+fmt.format(c.cost):"—"):e.kind!=="SATIŞ"?"—":c.known?fmt.format(c.cost):'<span class="chip warn">Yok</span>'}</td><td class="r num ${kar==null?"":kar<0?"neg":"pos"}" data-l="Kâr">${kar==null?"—":fmt.format(kar)}</td>`:""}
+      <td class="muted gkt-m" data-l="Giren">${esc(e.rep||"")}</td>
     </tr>`}).join("");
-  const table=L.length?`<div class="tbl-wrap"><table style="min-width:${A?1080:900}px"><thead><tr><th>#</th><th>Tür</th>${multi?"<th>Mağaza</th>":""}<th>Müşteri / Açıklama</th><th>Ürün</th><th>Ödeme</th><th class="r">Tutar</th><th class="r">Komisyon</th><th class="r">Ekstra ind.</th>${A?'<th class="r">Maliyet</th><th class="r">Kâr</th>':""}<th>Giren</th></tr></thead><tbody>${rows}</tbody></table></div>`
+  const table=L.length?`<div class="tbl-wrap gkt-w"><table class="gkt"><thead><tr><th>#</th><th>Tür</th>${multi?"<th>Mağaza</th>":""}<th>Müşteri / Ürün</th><th>Ödeme</th><th class="r">Tutar</th><th class="r">Komisyon</th><th class="r">Ekstra ind.</th>${A?'<th class="r">Maliyet</th><th class="r">Kâr</th>':""}<th>Giren</th></tr></thead><tbody>${rows}</tbody></table></div>`
     :`<div class="empty">Bu gün için kayıt yok. "+ Satır ekle" ile ilk satışı girin.</div>`;
-  const kasaSon=GK.devir+s.nakitIn-s.nakitOut;
   return`
-  <section class="panel"><div class="panel-h"><h2>Kayıtlar</h2><span class="meta">${s.n} satır${L.some(canEditDaily)?" · düzeltmek için satıra dokunun":""}</span></div>${table}</section>
+  <section class="panel"><div class="panel-h"><h2>Kayıtlar</h2><span class="meta">${s.n} satır${L.some(canEditDaily)?" · düzeltmek için satıra dokunun":""} · tutarlar ₺</span></div>${table}</section>
   ${A?gkProfitKpis(s):""}
   <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))">
     <section class="panel"><div class="panel-h"><h2>Ödeme yöntemine göre</h2></div>
       <div>${PAYS.map(([k,l])=>`<div class="mini"><span>${l}</span><span class="num">${TL(s.byPay[k])}</span></div>`).join("")}
-      <div class="mini" style="font-weight:600"><span>Toplam</span><span class="num">${TL(s.toplam)}</span></div></div></section>
-    <section class="panel"><div class="panel-h"><h2>Kasa (nakit)</h2>${multi?"":gkCloseChip(isClosed(GK.area,GK.date))}</div>
-      <div><div class="mini"><span>Önceki günden devreden</span><span class="num">${TL(GK.devir)}</span></div>
-      <div class="mini"><span>Bugünkü nakit giriş (+)</span><span class="num pos">${TL(s.nakitIn)}</span></div>
-      <div class="mini"><span>Bugünkü nakit çıkış (gider${s.iptal?" + iade":""}) (−)</span><span class="num neg">${TL(s.nakitOut)}</span></div>
-      <div class="mini" style="font-weight:600"><span>Kasada olması gereken</span><span class="num">${TL(kasaSon)}</span></div></div>
-      ${multi?"":gkClosePanel(kasaSon)}</section>
+      <div class="mini" style="font-weight:600"><span>Toplam</span><span class="num">${TL(s.toplam)}</span></div></div>
+      <div class="closebox"><div class="mini"><span>Nakit giriş (+)</span><span class="num pos">${TL(s.nakitIn)}</span></div>
+      <div class="mini"><span>Nakit çıkış (gider + iade) (−)</span><span class="num neg">${TL(s.nakitOut)}</span></div>
+      <div class="mini" style="font-weight:600"><span>Günün net nakdi</span><span class="num">${TL(s.nakitIn-s.nakitOut)}</span></div></div></section>
     <section class="panel"><div class="panel-h"><h2>Gün özeti</h2></div>
       <div><div class="mini"><span>Satış (ciro${s.iptal?", iptal düşülmüş":""})</span><span class="num">${TL(s.ciro)}</span></div>
       ${s.iptal?`<div class="mini"><span>İptal / iade</span><span class="num neg">−${TL(s.iptal)}</span></div>`:""}
@@ -1971,33 +1985,6 @@ function gkDayHtml(){
       <div class="mini"><span>Kart komisyonu</span><span class="num">${TL(s.kom)}</span></div>
       <div class="mini" style="font-weight:600"><span>Günlük net (tutar − gider − komisyon)</span><span class="num">${TL(s.gunNet)}</span></div></div></section>
   </div>`;
-}
-function gkCloseChip(c){
-  if(!c)return GK.date<TODAY?'<span class="chip late">Kapanmadı</span>':'<span class="chip warn">Açık</span>';
-  if(c.approved_at)return'<span class="chip in">Onaylandı</span>';
-  return Math.abs(c.diff)>=1?`<span class="chip late">Fark ${TL(c.diff)}</span>`:'<span class="chip xfer">Kapatıldı</span>';
-}
-function gkClosePanel(expected){
-  const c=isClosed(GK.area,GK.date);const who=id=>{const p=S.profiles.find(x=>x.id===id);return p?(p.full_name||p.username):""};
-  if(c)return`<div class="closebox">
-    <div class="mini"><span>Sayılan nakit</span><span class="num">${TL(c.counted)}</span></div>
-    <div class="mini"><span>Sistem (kapanış anında)</span><span class="num">${TL(c.expected)}</span></div>
-    <div class="mini" style="font-weight:600"><span>Fark</span><span class="num ${Math.abs(c.diff)>=1?"neg":"pos"}">${TL(c.diff)}</span></div>
-    ${c.note?`<div class="hint">Açıklama: ${esc(c.note)}</div>`:""}
-    <div class="hint">${S.isAdmin&&who(c.closed_by)?esc(who(c.closed_by))+" · ":""}${new Date(c.closed_at).toLocaleString("tr-TR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})} kapatıldı${c.approved_at?` · onaylandı${c.approve_note?": "+esc(c.approve_note):""}`:""}</div>
-    ${Math.abs(expected-c.expected)>=1?`<div class="banner bad"><span>Kapanıştan sonra kayıtlar değişmiş: sistem şu an ${TL(expected)} gösteriyor.</span></div>`:""}
-    ${S.isAdmin?`<div class="actions">${c.approved_at?"":`<button class="btn sm primary" id="gkApprove" type="button">Onayla</button>`}<button class="btn sm danger" id="gkReopen" type="button">Günü yeniden aç</button></div>`:'<div class="hint">Gün kapatıldı; bu günün kayıtları artık değiştirilemez. Düzeltme için yöneticiye başvurun.</div>'}
-  </div>`;
-  const can=S.isAdmin||GK.date>=iso(addDays(parse(TODAY),-1));
-  if(!can)return'<div class="hint">Bu gün kapatılmamış. Geçmiş günleri sadece yönetici kapatabilir.</div>';
-  return`<form class="closebox" id="gkCloseForm" novalidate>
-    <div class="field"><label for="gk-count">Gün sonu kasada sayılan nakit (₺)</label><input id="gk-count" inputmode="decimal" placeholder="0,00"></div>
-    <div class="hint" id="gk-diff"></div>
-    <div class="field" id="gk-cnote-wrap" hidden><label for="gk-cnote">Fark açıklaması (zorunlu)</label><input id="gk-cnote" placeholder="Örn. 200 TL bozuk para eksik"></div>
-    <div class="err" id="gkCloseErr" hidden></div>
-    <button class="btn primary block" type="submit">Günü kapat</button>
-    <div class="hint">Kapatınca bu günün kayıtları kilitlenir.</div>
-  </form>`;
 }
 function gkProfitKpis(s){
   return`<section class="kpis">
@@ -2010,21 +1997,20 @@ function gkProfitKpis(s){
 }
 function gkMonthHtml(){
   const A=S.isAdmin;const[y,m]=GK.month.split("-").map(Number);const days=new Date(y,m,0).getDate();
-  let devir=GK.devir;const tot=gkSum(GK.entries);
+  const tot=gkSum(GK.entries);
   const rows=[];
   for(let i=1;i<=days;i++){
     const ds=GK.month+"-"+pad(i);if(ds>TODAY&&!GK.entries.some(e=>e.date===ds))continue;
-    const L=GK.entries.filter(e=>e.date===ds);const s=gkSum(L);const son=devir+s.nakitIn-s.nakitOut;
-    rows.push(`<tr class="clickable" data-day="${ds}"><td class="num">${pad(i)}.${pad(m)}</td>${PAYS.map(([k])=>`<td class="r num">${s.byPay[k]?TLs(s.byPay[k]):"–"}</td>`).join("")}
-      <td class="r num"><b>${s.toplam?TLs(s.toplam):"–"}</b></td><td class="r num">${s.gider?TLs(s.gider):"–"}</td><td class="r num">${s.kom?TLs(s.kom):"–"}</td><td class="r num">${TLs(son)}</td><td>${GK.area==="ALL"?"":gkCloseChip(isClosed(GK.area,ds))}</td>
-      ${A?`<td class="r num">${s.cost?TLs(s.cost):"–"}</td><td class="r num ${s.netKar<0?"neg":s.netKar>0?"pos":""}">${s.n?TLs(s.netKar):"–"}${s.missing?' <span class="chip warn" title="Maliyeti eksik satış">!</span>':""}</td><td class="r num ${s.netKar<0?"neg":""}">${s.satisKnown?pctTxt(pct(s.netKar,s.satisKnown)):"–"}</td>`:""}</tr>`);
-    devir=son;
+    const L=GK.entries.filter(e=>e.date===ds);const s=gkSum(L);
+    rows.push(`<tr class="clickable" data-day="${ds}"><td class="num gkt-top gkt-day">${pad(i)}.${pad(m)}</td>${PAYS.map(([k,l])=>`<td class="r num" data-l="${l}">${s.byPay[k]?TLs(s.byPay[k]):"–"}</td>`).join("")}
+      <td class="r num" data-l="Toplam"><b>${s.toplam?TLs(s.toplam):"–"}</b></td><td class="r num" data-l="Gider">${s.gider?TLs(s.gider):"–"}</td><td class="r num" data-l="Komisyon">${s.kom?TLs(s.kom):"–"}</td>
+      ${A?`<td class="r num" data-l="Maliyet">${s.cost?TLs(s.cost):"–"}</td><td class="r num ${s.netKar<0?"neg":s.netKar>0?"pos":""}" data-l="Net kâr">${s.n?TLs(s.netKar):"–"}${s.missing?' <span class="chip warn" title="Maliyeti eksik satış">!</span>':""}</td><td class="r num ${s.netKar<0?"neg":""}" data-l="Kâr %">${s.satisKnown?pctTxt(pct(s.netKar,s.satisKnown)):"–"}</td>`:""}</tr>`);
   }
   return`${A?gkProfitKpis(tot):""}
   <section class="panel"><div class="panel-h"><h2>Aylık icmal · ${ymLabel(GK.month)}</h2><span class="meta">Güne gitmek için satıra dokunun</span></div>
-    <div class="tbl-wrap"><table style="min-width:${A?1130:880}px"><thead><tr><th>Gün</th>${PAYS.map(([,l])=>`<th class="r">${l}</th>`).join("")}<th class="r">Toplam</th><th class="r">Gider</th><th class="r">Komisyon</th><th class="r">Kasa devir</th><th>Kapanış</th>${A?'<th class="r">Maliyet</th><th class="r">Net kâr</th><th class="r">Kâr %</th>':""}</tr></thead>
-    <tbody>${rows.join("")||`<tr><td colspan="13" class="muted" style="text-align:center;padding:20px">Bu ay için kayıt yok.</td></tr>`}</tbody>
-    <tfoot><tr><td>Toplam</td>${PAYS.map(([k])=>`<td class="r num">${TLs(tot.byPay[k])}</td>`).join("")}<td class="r num">${TLs(tot.toplam)}</td><td class="r num">${TLs(tot.gider)}</td><td class="r num">${TLs(tot.kom)}</td><td class="r num">${TLs(devir)}</td><td></td>${A?`<td class="r num">${TLs(tot.cost)}</td><td class="r num">${TLs(tot.netKar)}</td><td class="r num">${tot.satisKnown?pctTxt(pct(tot.netKar,tot.satisKnown)):"–"}</td>`:""}</tr></tfoot></table></div>
+    <div class="tbl-wrap gkt-w"><table class="gkt"><thead><tr><th>Gün</th>${PAYS.map(([,l])=>`<th class="r">${l}</th>`).join("")}<th class="r">Toplam</th><th class="r">Gider</th><th class="r">Komisyon</th>${A?'<th class="r">Maliyet</th><th class="r">Net kâr</th><th class="r">Kâr %</th>':""}</tr></thead>
+    <tbody>${rows.join("")||`<tr><td colspan="12" class="muted" style="text-align:center;padding:20px">Bu ay için kayıt yok.</td></tr>`}</tbody>
+    <tfoot><tr><td class="gkt-top gkt-day">Toplam</td>${PAYS.map(([k,l])=>`<td class="r num" data-l="${l}">${TLs(tot.byPay[k])}</td>`).join("")}<td class="r num" data-l="Toplam">${TLs(tot.toplam)}</td><td class="r num" data-l="Gider">${TLs(tot.gider)}</td><td class="r num" data-l="Komisyon">${TLs(tot.kom)}</td>${A?`<td class="r num" data-l="Maliyet">${TLs(tot.cost)}</td><td class="r num" data-l="Net kâr">${TLs(tot.netKar)}</td><td class="r num" data-l="Kâr %">${tot.satisKnown?pctTxt(pct(tot.netKar,tot.satisKnown)):"–"}</td>`:""}</tr></tfoot></table></div>
     <div class="insight"><span>Ciro: <b>${TL(tot.ciro)}</b></span><span>Tahsilat: <b>${TL(tot.tahsilat)}</b></span><span>KK işlemi: <b>${tot.kkN}</b> · ort. taksit <b>${tot.kkN?(tot.kkTaksit/tot.kkN).toLocaleString("tr-TR",{maximumFractionDigits:1}):"—"}</b></span><span>Ort. komisyon: <b>${tot.byPay.KK?pctTxt(pct(tot.kom,tot.byPay.KK)):"—"}</b></span></div>
   </section>`;
 }
@@ -2043,26 +2029,6 @@ function bindGunluk(){
   document.querySelectorAll("#app [data-ks-rej]").forEach(b=>armDelete(b,()=>ksDecide(+b.dataset.ksRej,"reddedildi")));
   on("#gkCancel",()=>openIptal());
   document.querySelectorAll("#app [data-gkx]").forEach(r=>r.onclick=()=>openIptalDetail(GK.entries.find(e=>e.id===r.dataset.gkx)));
-  const cf=$("#gkCloseForm");
-  if(cf){
-    const inp=$("#gk-count"),d=$("#gk-diff"),w=$("#gk-cnote-wrap");
-    const exp=()=>{const s=gkSum(GK.entries);return GK.devir+s.nakitIn-s.nakitOut};
-    inp.oninput=()=>{const v=parseAmt(inp.value);if(isNaN(v)){d.textContent="";w.hidden=true;return}const df=Math.round((v-exp())*100)/100;
-      d.innerHTML=Math.abs(df)<1?'<span class="pos">Sayım sistemle uyuşuyor.</span>':`<span class="neg">Fark: ${TL(df)} (${df<0?"kasa eksik":"kasa fazla"})</span>`;w.hidden=Math.abs(df)<1};
-    cf.onsubmit=async ev=>{ev.preventDefault();const v=parseAmt(inp.value),er=$("#gkCloseErr");const show=m=>{er.textContent=m;er.hidden=false};
-      if(isNaN(v)||v<0)return show("Sayılan nakdi girin.");const note=($("#gk-cnote").value||"").trim();
-      if(Math.abs(v-exp())>=1&&!note)return show("Fark var; açıklama yazın.");
-      const b=cf.querySelector("button[type=submit]");b.disabled=true;
-      const{error}=await sb.from("kasa_close").insert({area_id:GK.area,date:GK.date,counted:v,note:note||null});
-      if(error){b.disabled=false;return show(errMsg(error))}toast("Gün kapatıldı");gkLoad(true)};
-  }
-  on("#gkApprove",()=>{
-    sheet(`<h3>Kapanışı onayla</h3><div class="field"><label for="ap-note">Not (isteğe bağlı)</label><input id="ap-note" placeholder="Örn. fark kontrol edildi"></div>
-      <div class="actions"><div class="right"><button type="button" class="btn" data-cancel>Vazgeç</button><button type="submit" class="btn primary">Onayla</button></div></div>`,"apForm");
-    $("#apForm").onsubmit=async ev=>{ev.preventDefault();const{error}=await sb.from("kasa_close").update({approved_by:S.me.id,approved_at:new Date().toISOString(),approve_note:$("#ap-note").value.trim()||null}).eq("area_id",GK.area).eq("date",GK.date);
-      if(error){toast(errMsg(error));return}closeModal();toast("Onaylandı");gkLoad(true)};
-  });
-  const ro=$("#gkReopen");if(ro)armDelete(ro,async()=>{const{error}=await sb.from("kasa_close").delete().eq("area_id",GK.area).eq("date",GK.date);if(error){toast(errMsg(error));ro.disabled=false;return}toast("Gün yeniden açıldı");gkLoad(true)});
   document.querySelectorAll("#app [data-gk]").forEach(r=>r.onclick=()=>openGk(GK.entries.find(e=>e.id===r.dataset.gk)));
   document.querySelectorAll("#app [data-day]").forEach(r=>r.onclick=()=>{GK.date=r.dataset.day;GK.view="gun";render()});
 }
